@@ -414,6 +414,23 @@ sonst dieselbe Konfiguration):
 Die Größe eines Bildes richtet sich nach dem größten Heap-Block. Mit dem
 kleineren größten Block ist das Bild kleiner als beim ersten Durchlauf.
 
+Sichtbarkeitsbedingungen, gemessen auf demselben Panel (5f550d6, MQTT und
+Discovery an, BLE-Scan aktiv; Dashboard `ohez-cond` des Prüfstands, dessen
+Bedingungen ein `input_boolean` und eine `input_number` lesen). Die
+Zustände wurden sechsmal in Home Assistant geändert; Heap aus
+`GET /api/status` alle 100 ms:
+
+| Messung | Wert |
+| --- | --- |
+| Erstes Laden der Ansicht | 6 Kacheln gebaut, 3 nach den Zuständen übrig, erneut geladen: 6 Kacheln, 0,17 s später |
+| Zustandsänderungen / Neuladen | 6 / 5: die Änderung ohne geändertes Ergebnis (60 auf 55, über 50) lud nichts |
+| Änderung bis zur neuen Seite | 0,1 bis 0,85 s |
+| Stack low water | 1964 Byte von 6144 frei |
+| Pool peak | 3316 Byte von 7601 |
+| Freier Heap im Leerlauf, Dashboard ohne Bedingungen | 36,5 KB, größter Block 34,8 KB |
+| Freier Heap im Leerlauf, `ohez-cond` (Bedingungstabelle belegt) | 35,4 bis 36,0 KB, größter Block 32,8 KB |
+| Freier Heap während des Neuladens (niedrigster Wert) | 27,2 KB, größter Block 24,6 KB |
+
 Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
 Home-Assistant-Build noch nicht auf einem Panel ausgeführt.
 

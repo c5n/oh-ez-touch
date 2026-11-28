@@ -396,6 +396,23 @@ else the same configuration):
 The box of a picture follows the largest heap block, so the smaller
 largest block gives a smaller picture than in the first run.
 
+Visibility conditions, measured on the same panel (5f550d6, MQTT and
+discovery on, BLE scan active; dashboard `ohez-cond` of the bench, whose
+conditions read an `input_boolean` and an `input_number`). The states
+were changed from Home Assistant six times; heap from `GET /api/status`
+every 100 ms:
+
+| Measurement | Value |
+| --- | --- |
+| First load of the view | 6 tiles built, 3 left after the states, loaded again: 6 tiles, 0.17 s later |
+| State changes / reloads | 6 / 5: the change that changed no result (60 to 55 above 50) loaded nothing |
+| Change to new page on screen | 0.1 to 0.85 s |
+| Stack low water | 1964 bytes free of 6144 |
+| Pool peak | 3316 bytes of 7601 |
+| Free heap idle, dashboard without conditions | 36.5 KB, largest block 34.8 KB |
+| Free heap idle, `ohez-cond` (condition table allocated) | 35.4 to 36.0 KB, largest block 32.8 KB |
+| Free heap during the reloads (lowest sample) | 27.2 KB, largest block 24.6 KB |
+
 The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
 not run the Home Assistant build on a panel yet.
 
