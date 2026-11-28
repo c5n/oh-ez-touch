@@ -152,6 +152,12 @@
 # panel with the wrong firmware on it. ArduinoJson and libc; the MQTT client,
 # the HTTP download and the flash writes are in the files around them.
 #
+# mqtt/ha_notify.cpp and ble/ble_presence.c came with messages from Home
+# Assistant and the beacon presence. The first reads a payload anything on the
+# broker can publish and keeps the queue behind the box on the screen; the
+# second decides which advertiser is a known beacon. ArduinoJson and libc; the
+# box, the topics and the radio are in the files around them.
+#
 # Everything else in main/ still is not reachable from here, deliberately.
 idf_component_register(SRCS "test_runner.cpp"
                             "test_backlight_control.cpp"
@@ -164,6 +170,7 @@ idf_component_register(SRCS "test_runner.cpp"
                             "test_frame_stats.cpp"
                             "test_ha_discovery.cpp"
                             "test_ha_model.cpp"
+                            "test_ha_notify.cpp"
                             "test_work_buf.cpp"
                             "test_icon_night.cpp"
                             "test_icon_png.cpp"
@@ -209,6 +216,8 @@ idf_component_register(SRCS "test_runner.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/homeassistant/ha_model.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/homeassistant/ha_ws.c"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/mqtt/ha_discovery.cpp"
+                            "${CMAKE_CURRENT_LIST_DIR}/../../../main/mqtt/ha_notify.cpp"
+                            "${CMAKE_CURRENT_LIST_DIR}/../../../main/ble/ble_presence.c"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/ota/ota_check.c"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/openhab/openhab_connector.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/openhab/openhab_event_parse.cpp"

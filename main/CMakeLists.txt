@@ -169,8 +169,13 @@ if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
         "homeassistant/ha_ws.c"
 
         "mqtt/ha_discovery.cpp"
+        "mqtt/ha_notify.cpp"
         "mqtt/ohez_discovery.cpp"
         "mqtt/ohez_update.cpp"
+
+        "ble/ble_presence.c"
+
+        "ui/ui_notify.cpp"
 
         "ota/ota_check.c"
         "ota/ota_fetch.cpp"
@@ -229,6 +234,16 @@ if(CONFIG_OHEZ_MINIMAL)
         "port/esp32/port_sys.c"
         "port/esp32/port_storage.c"
         "port/esp32/port_flash.c")
+endif()
+
+# The light sensor is read in a Home Assistant build only, and only the CYD
+# has one (port_light.h).
+if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT AND NOT CONFIG_OHEZ_MINIMAL)
+    if(OHEZ_LINUX)
+        list(APPEND OHEZ_PORT_SRCS "port/linux/port_light.c")
+    else()
+        list(APPEND OHEZ_PORT_SRCS "port/esp32/port_light.c")
+    endif()
 endif()
 
 set(OHEZ_SRCS ${OHEZ_APP_SRCS} ${OHEZ_CONNECTOR_SRCS})
@@ -301,6 +316,11 @@ if(NOT OHEZ_LINUX)
         esp_netif
         esp_http_server
         app_update
+        # The CYD's light sensor (port/esp32/port_light.c, Home Assistant
+        # build only). Required unconditionally: IDF resolves requirements
+        # before the configuration is reliable, and a build without the
+        # sensor links nothing from it.
+        esp_adc
         espressif__esp_lcd_ili9341
         espressif__esp_lcd_touch
         espressif__esp_lcd_touch_ft5x06

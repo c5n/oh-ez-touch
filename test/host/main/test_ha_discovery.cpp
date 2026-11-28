@@ -214,6 +214,43 @@ static void test_config_longest_fits(void)
     TEST_ASSERT_EQUAL(100, doc["bri_scl"].as<int>());
 }
 
+/* The entities of messages and presence: an event's type list is raw JSON in
+ * `extra`, and it must arrive as an array. */
+static void test_config_message_entities(void)
+{
+    char out[HA_CONFIG_MAX];
+
+    const struct ha_entity_s ev = {"event", "message_event", "Message closed", "message/event",
+                                   NULL,    NULL,            NULL,             NULL,
+                                   NULL,    "mdi:message-check",
+                                   "\"evt_typ\":[\"dismissed\"]"};
+
+    TEST_ASSERT_TRUE(ha_config_payload(out, sizeof(out), &test_dev, &ev));
+
+    JsonDocument doc;
+
+    TEST_ASSERT_EQUAL(DeserializationError::Ok, deserializeJson(doc, out).code());
+    TEST_ASSERT_TRUE(doc["evt_typ"].is<JsonArray>());
+    TEST_ASSERT_EQUAL_STRING("dismissed", doc["evt_typ"][0].as<const char *>());
+    TEST_ASSERT_EQUAL_STRING("~/message/event", doc["stat_t"].as<const char *>());
+
+    const struct ha_entity_s near = {"binary_sensor", "ble_near", "Beacon near", "ble/near",
+                                     NULL, "presence", NULL, NULL, NULL, NULL, NULL};
+
+    TEST_ASSERT_TRUE(ha_config_payload(out, sizeof(out), &test_dev, &near));
+    TEST_ASSERT_EQUAL(DeserializationError::Ok, deserializeJson(doc, out).code());
+    TEST_ASSERT_EQUAL_STRING("presence", doc["dev_cla"].as<const char *>());
+    TEST_ASSERT_EQUAL_STRING("panel-1_ble_near", doc["uniq_id"].as<const char *>());
+
+    const struct ha_entity_s clear = {"button", "message_clear", "Clear messages", NULL,
+                                      "message/clear", NULL, NULL, NULL, NULL,
+                                      "mdi:message-off", "\"pl_prs\":\"all\""};
+
+    TEST_ASSERT_TRUE(ha_config_payload(out, sizeof(out), &test_dev, &clear));
+    TEST_ASSERT_EQUAL(DeserializationError::Ok, deserializeJson(doc, out).code());
+    TEST_ASSERT_EQUAL_STRING("all", doc["pl_prs"].as<const char *>());
+}
+
 /* ------------------------------------------------------------------ release */
 
 static const char release_json[] =
@@ -548,6 +585,7 @@ void test_ha_discovery_run(void)
     RUN_TEST(test_config_escapes);
     RUN_TEST(test_config_overflow);
     RUN_TEST(test_config_longest_fits);
+    RUN_TEST(test_config_message_entities);
     RUN_TEST(test_release_parse);
     RUN_TEST(test_release_parse_rejects);
     RUN_TEST(test_release_compare);

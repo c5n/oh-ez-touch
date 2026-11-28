@@ -156,9 +156,10 @@ enum ohez_mqtt_root_e
 #define OHEZ_MQTT_SUB_LIVE 0x01u
 
 /** The payload may be up to OHEZ_MQTT_WIDE_MAX - 1 bytes instead of 79. Such
- * messages wait in a slot of their own, one at a time: a second one that
- * arrives before the loop has taken the first is dropped. For a document,
- * not for a stream. */
+ * messages wait in a slot of their own, one per subscription and one message
+ * at a time: a second one that arrives before the loop has taken the first
+ * replaces it. For a document, not for a stream. Two subscriptions at most,
+ * and in a Home Assistant build only. */
 #define OHEZ_MQTT_SUB_WIDE 0x02u
 
 /** Subscribe only while Home Assistant discovery is on. */

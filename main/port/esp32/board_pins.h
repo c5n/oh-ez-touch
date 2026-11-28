@@ -207,6 +207,10 @@
 #define OHEZ_LED_NAMES              { "green", "blue" }
 #define OHEZ_LED_ACTIVE_LOW         1
 
+/* The light-dependent resistor beside the display, on ADC1 channel 6. Read
+ * in a Home Assistant build only -- see port_light.h. */
+#define OHEZ_LIGHT_PIN              34
+
 #define OHEZ_TOUCH_FLIP             0
 
 /* The ranges the published CYD examples converge on: raw x runs roughly

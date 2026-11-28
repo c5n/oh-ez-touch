@@ -56,6 +56,9 @@
 #include "ui/ui_glyph_buf.h"
 #include "ui/ui_icon_night.h"
 #include "ui/ui_messagebox.hpp"
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+#include "ui/ui_notify.hpp"
+#endif
 #include "ui/ui_pin.hpp"
 #include "ui/ui_screen.hpp"
 #include "ui/ui_settings.hpp"
@@ -212,6 +215,13 @@ extern "C" bool ohez_touch_wake(void)
  * simulator it is the only one there is. Deliberately silent -- the wake chime
  * belongs to the press the port swallowed to pay for it. */
 extern "C" void ohez_touch_activity(void)
+{
+    tft_backlight.resetDimTimeout();
+}
+
+/* The third: a wake that nobody touched for. Silent, and not an interaction
+ * -- see ui_activity.h. */
+extern "C" void ohez_display_wake(void)
 {
     tft_backlight.resetDimTimeout();
 }
@@ -435,6 +445,11 @@ static void ohez_setup(void)
      * know that here, and port_beeper is where the silence lives. */
     ui_beep_mqtt_setup();
 
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    /* And the messages from Home Assistant, for the same reason again. */
+    ui_notify_setup();
+#endif
+
     ohez_mqtt_setup(&config);
 
     /* After the MQTT client, which is where its findings go, and last of the
@@ -570,6 +585,13 @@ static void ohez_loop(void)
     webui_loop();
     testif_loop();
     messagebox.loop();
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    /* Outside the online guard: a message that expires, or is closed, does so
+     * whether or not the link is up. What arrives is applied from inside
+     * ohez_mqtt_loop(), which is inside the guard. */
+    ui_notify_loop();
+#endif
 
     /* Seeded with the state at the first call rather than with a "nothing yet"
      * value, so the state a target boots in is not announced as a change. That

@@ -467,8 +467,8 @@ static void set_pattern(struct ha_tile_s *t, int decimals, const char *unit)
 
 /* A name of the panel's icon set (tools/icon_set.list) for a card's
  * "mdi:..." icon. Only the common ones: a miss falls back to the entity's
- * domain. */
-static const char *icon_from_mdi(const char *mdi)
+ * domain. Also the icon of a message from Home Assistant (ui/ui_notify.cpp). */
+const char *ha_icon_from_mdi(const char *mdi)
 {
     static const struct
     {
@@ -491,6 +491,12 @@ static const char *icon_from_mdi(const char *mdi)
         {"mdi:cog", "settings"},             {"mdi:camera", "camera"},
         {"mdi:radiator", "radiator"},        {"mdi:blinds", "blinds"},
         {"mdi:window-shutter", "rollershutter"},
+        /* The ones a message tends to carry. */
+        {"mdi:alarm-light", "siren"},        {"mdi:alert", "error"},
+        {"mdi:bell", "alarm"},               {"mdi:smoke-detector", "smoke"},
+        {"mdi:shield-home", "shield"},       {"mdi:calendar", "calendar"},
+        {"mdi:clock", "time"},               {"mdi:motion-sensor", "motion"},
+        {"mdi:account", "presence"},         {"mdi:water-alert", "water"},
     };
 
     if (mdi == NULL || mdi[0] == '\0')
@@ -590,7 +596,7 @@ void ha_tile_apply_state(struct ha_tile_s *t, JsonVariantConst st, struct ha_ent
     strlcpy(t->label, t->name[0] ? t->name : str_or(a["friendly_name"], t->entity),
             sizeof(t->label));
 
-    const char *mdi = icon_from_mdi(t->icon);
+    const char *mdi = ha_icon_from_mdi(t->icon);
 
     strlcpy(t->icon_name, mdi ? mdi : icon_from_entity(t->entity, dc), sizeof(t->icon_name));
 

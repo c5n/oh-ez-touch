@@ -188,6 +188,16 @@ public:
              * default: a room's worth of phones and watches is a great many
              * topics nobody asked for. */
             bool publish_all;
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+            /* The beacons whose nearness makes `ble/near` ON: addresses or
+             * identities, separated by commas or blanks (ble/ble_presence.h).
+             * Empty: no presence sensor. A Home Assistant build only. */
+            char near_list[64];
+            /* Near: a window's mean RSSI at or above this, in dBm. */
+            int  near_rssi;
+            /* Wake the display when a listed beacon comes near. */
+            bool near_wake;
+#endif
         } ble;
 #if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
         /* The Home Assistant server, in a Home Assistant build only (see

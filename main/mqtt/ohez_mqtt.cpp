@@ -39,6 +39,7 @@
  *   <prefix>/sensor/temperature      the BME280, in C, %rH and hPa
  *   <prefix>/sensor/humidity
  *   <prefix>/sensor/pressure
+ *   <prefix>/sensor/light            raw ADC, CYD only, Home Assistant build
  *   <prefix>/config/<field>          one topic per settings field
  *
  * plus three subtrees that are not fixed lists and so are not described here.
@@ -58,9 +59,13 @@
  *                                                       -- mqtt/ohez_update.cpp
  *   <base>/release/<target>/latest   the release step's announcement -- ditto
  *   <discovery prefix>/status        Home Assistant's birth message
+ *   <prefix>/message/set             a message for the screen
+ *   <prefix>/message/clear           take messages down
+ *   <prefix>/display/wake            wake the display     -- ui/ui_notify.cpp
  *
- * The last three only in a Home Assistant build, and there only while
- * discovery is on (OHEZ_MQTT_DISCOVERY). With it on, the
+ * The three after sound/set only in a Home Assistant build, and there only
+ * while discovery is on (OHEZ_MQTT_DISCOVERY). The last three in a Home
+ * Assistant build, with or without discovery. With it on, the
  * panel also publishes one retained config per entity under the discovery
  * prefix -- mqtt/ohez_discovery.cpp says which, and doc/mqtt.md why.
  *
@@ -128,6 +133,9 @@
 #include "debug.h"
 #include "net/wlan.hpp"
 #include "port/port_net.h"
+#if OHEZ_MQTT_DISCOVERY
+#include "port/port_light.h"
+#endif
 #include "port/port_sys.h"
 #include "ui/openhab_ui.hpp"
 #include "ui/ui_activity.h"
@@ -177,12 +185,13 @@ static const char *TAG = "ohez_mqtt";
  * and the LEDs subscribing too there are now six more of those to replay. */
 #define MQTT_COMMAND_QUEUE_DEPTH 8
 
-/* How many modules may own a subtree of the command tree. Seven are taken:
- * the settings and Home Assistant's birth message here, the relays, the
- * LEDs, the beeper, and the release announcement and the install command of
- * the firmware update (mqtt/ohez_update.cpp). */
+/* How many modules may own a subtree of the command tree. Ten are taken in
+ * a Home Assistant build: the settings and Home Assistant's birth message
+ * here, the relays, the LEDs, the beeper, the release announcement and the
+ * install command of the firmware update (mqtt/ohez_update.cpp), and the
+ * message, its clear command and the display wake (ui/ui_notify.cpp). */
 #if OHEZ_MQTT_DISCOVERY
-#define MQTT_SUBSCRIPTIONS_MAX 9
+#define MQTT_SUBSCRIPTIONS_MAX 12
 #else
 #define MQTT_SUBSCRIPTIONS_MAX 6
 #endif
@@ -208,9 +217,16 @@ struct mqtt_command_s
 };
 
 #if OHEZ_MQTT_DISCOVERY
-/* The same for an OHEZ_MQTT_SUB_WIDE subscription: one slot, because the one
- * user is a release announcement of a few hundred bytes, and eight of these
- * in the ordinary queue would cost four kilobytes for nothing. */
+/* How many OHEZ_MQTT_SUB_WIDE subscriptions there can be: the release
+ * announcement and the message for the screen. */
+#define MQTT_WIDE_SLOTS 2
+
+/* The same for an OHEZ_MQTT_SUB_WIDE subscription: one slot per
+ * subscription, because each user is a document of a few hundred bytes, and
+ * eight of these in the ordinary queue would cost four kilobytes for
+ * nothing. A slot of its own per subscription, so that a burst of messages
+ * for the screen cannot overwrite a release announcement the loop has not
+ * taken yet. */
 struct mqtt_wide_s
 {
     char    topic[MQTT_SUFFIX_MAX];
@@ -219,17 +235,18 @@ struct mqtt_wide_s
     uint8_t root;
 };
 
-/* The slot and what guards it, on the heap and only once a client starts with
- * discovery on: a panel that never uses it does not pay its 600 bytes.
+/* The slots and what guards them, on the heap and only once a client
+ * starts: a panel with MQTT off does not pay their 1.1 KB.
  *
  * The newest message wins. The client's task overwrites a slot the loop has
  * not taken yet -- an announcement followed by a withdrawal must leave the
- * withdrawal -- and the lock is held only for a copy on either side. */
+ * withdrawal, and of a burst of messages for the screen only the last one
+ * matters -- and the lock is held only for a copy on either side. */
 struct mqtt_wide_box_s
 {
     SemaphoreHandle_t  lock;
-    bool               full;
-    struct mqtt_wide_s slot;
+    bool               full[MQTT_WIDE_SLOTS];
+    struct mqtt_wide_s slot[MQTT_WIDE_SLOTS];
 };
 #endif
 
@@ -242,6 +259,7 @@ struct mqtt_subscription_s
     ohez_mqtt_command_fn handler;
     uint8_t              root;  /* enum ohez_mqtt_root_e */
     uint8_t              flags; /* OHEZ_MQTT_SUB_* */
+    uint8_t              wide;  /* the wide slot, with OHEZ_MQTT_SUB_WIDE */
 };
 
 /* The settings the running client is working from: a snapshot rather than a
@@ -735,6 +753,22 @@ static void publish_system(Config &config)
      * looks like right now wants the answer rather than the rule. */
     publish("ui/night", openhab_ui_night_active(&config) ? "ON" : "OFF");
 
+#if OHEZ_MQTT_DISCOVERY
+    /* The light sensor, on the one board that has it: the raw ADC reading,
+     * on the interval like the rest -- light changes slowly, and nothing
+     * here reacts to it. */
+    if (port_light_available())
+    {
+        int light = port_light_read();
+
+        if (light >= 0)
+        {
+            snprintf(value, sizeof(value), "%d", light);
+            publish("sensor/light", value);
+        }
+    }
+#endif
+
     publish_ui_state(true);
 }
 
@@ -872,14 +906,14 @@ static void command_enqueue(esp_mqtt_event_handle_t event)
             return;
         }
 
-        if (mqtt_wide == NULL
+        if (mqtt_wide == NULL || sub->wide >= MQTT_WIDE_SLOTS
             || xSemaphoreTake(mqtt_wide->lock, pdMS_TO_TICKS(200)) != pdTRUE)
         {
             ESP_LOGW(TAG, "no wide slot, dropped %s", cmd.topic);
             return;
         }
 
-        struct mqtt_wide_s *w = &mqtt_wide->slot;
+        struct mqtt_wide_s *w = &mqtt_wide->slot[sub->wide];
 
         memcpy(w->topic, cmd.topic, sizeof(w->topic));
         len = (event->data_len > 0) ? (size_t)event->data_len : 0;
@@ -887,7 +921,7 @@ static void command_enqueue(esp_mqtt_event_handle_t event)
         w->value[len] = '\0';
         w->retained = event->retain;
         w->root = cmd.root;
-        mqtt_wide->full = true;
+        mqtt_wide->full[sub->wide] = true;
 
         xSemaphoreGive(mqtt_wide->lock);
 
@@ -1052,23 +1086,26 @@ static void commands_dispatch(void)
     /* Copied out under the lock and handed on without it: the handler
      * publishes, and publishing waits for the client's task, which may be
      * waiting for this lock. On the loop task's stack for the moment of the
-     * call only. */
-    struct mqtt_wide_s wide;
-    bool               have = false;
-
-    xSemaphoreTake(mqtt_wide->lock, portMAX_DELAY);
-
-    if (mqtt_wide->full)
+     * call only, one slot at a time. */
+    for (size_t i = 0; i < MQTT_WIDE_SLOTS; i++)
     {
-        memcpy(&wide, &mqtt_wide->slot, sizeof(wide));
-        mqtt_wide->full = false;
-        have = true;
+        struct mqtt_wide_s wide;
+        bool               have = false;
+
+        xSemaphoreTake(mqtt_wide->lock, portMAX_DELAY);
+
+        if (mqtt_wide->full[i])
+        {
+            memcpy(&wide, &mqtt_wide->slot[i], sizeof(wide));
+            mqtt_wide->full[i] = false;
+            have = true;
+        }
+
+        xSemaphoreGive(mqtt_wide->lock);
+
+        if (have)
+            dispatch_one(wide.root, wide.topic, wide.value, wide.retained);
     }
-
-    xSemaphoreGive(mqtt_wide->lock);
-
-    if (have)
-        dispatch_one(wide.root, wide.topic, wide.value, wide.retained);
 #endif
 }
 
@@ -1203,8 +1240,10 @@ static void client_start(const struct mqtt_applied_s &a)
 #if OHEZ_MQTT_DISCOVERY
     /* Before the client's task exists, which then reads the pointer without
      * a lock. Kept once made: a second panel setting does not come back to
-     * this, and 600 bytes on and off the heap would only fragment it. */
-    if (a.mqtt.ha_discovery == true && mqtt_wide == NULL)
+     * this, and 1.1 KB on and off the heap would only fragment it. With
+     * discovery off too: the message for the screen is a wide subscription,
+     * and it does not need discovery. */
+    if (mqtt_wide == NULL)
     {
         struct mqtt_wide_box_s *box = (struct mqtt_wide_box_s *)calloc(1, sizeof(*box));
 
@@ -1216,7 +1255,7 @@ static void client_start(const struct mqtt_applied_s &a)
         else
         {
             free(box);
-            ESP_LOGE(TAG, "no memory for the release announcement slot");
+            ESP_LOGE(TAG, "no memory for the wide message slots");
         }
     }
 #endif
@@ -1313,10 +1352,31 @@ static bool subscribe_add(enum ohez_mqtt_root_e root, const char *filter,
         return false;
     }
 
+    uint8_t wide = 0;
+
+#if OHEZ_MQTT_DISCOVERY
+    if (flags & OHEZ_MQTT_SUB_WIDE)
+    {
+        for (size_t i = 0; i < mqtt_sub_count; i++)
+            wide += (mqtt_subs[i].flags & OHEZ_MQTT_SUB_WIDE) ? 1 : 0;
+
+        if (wide >= MQTT_WIDE_SLOTS)
+        {
+            ESP_LOGE(TAG, "no wide slot for %s", filter);
+            return false;
+        }
+    }
+#else
+    /* No slots in an openHAB build: such a subscription would never deliver. */
+    if (flags & OHEZ_MQTT_SUB_WIDE)
+        return false;
+#endif
+
     mqtt_subs[mqtt_sub_count].filter = filter;
     mqtt_subs[mqtt_sub_count].handler = handler;
     mqtt_subs[mqtt_sub_count].root = (uint8_t)root;
     mqtt_subs[mqtt_sub_count].flags = (uint8_t)flags;
+    mqtt_subs[mqtt_sub_count].wide = wide;
     mqtt_sub_count++;
 
     /* Registrations all happen during setup, before there is a client. This

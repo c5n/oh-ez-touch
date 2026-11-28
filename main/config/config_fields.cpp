@@ -265,6 +265,16 @@ const struct config_field_s config_fields[] = {
          -90, -100, 0),
     SINT("ble_expire", "Forget after", "s", ble.expire, "ble", "expire", 120, 10, 86400),
     CHK("ble_all", "Publish non-beacon devices", ble.publish_all, "ble", "publish_all", 0, 0),
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    /* The presence sensor: `ble/near` and its binary_sensor in Home
+     * Assistant. All three live: ble_scan.cpp reads them at the end of each
+     * window. No SETTINGS_F_HOSTCHARS on the list -- an address has colons. */
+    TXT("ble_near", "Presence beacons (address or id)", ble.near_list, "ble", "near_list", "", 0),
+    SINT("ble_near_rssi", "Near at or above", "dBm", ble.near_rssi, "ble", "near_rssi", -70,
+         -100, 0),
+    CHK("ble_near_wake", "Wake display when one comes near", ble.near_wake, "ble", "near_wake",
+        0, 0),
+#endif
 };
 
 const size_t config_field_count = sizeof(config_fields) / sizeof(config_fields[0]);

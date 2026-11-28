@@ -73,6 +73,17 @@ bool ui_activity_active(void);
  */
 void ohez_touch_activity(void);
 
+/**
+ * Implemented by the application: wake the display as a touch would, but
+ * without the wake chime and without opening an interaction window.
+ *
+ * For what wakes the panel from outside -- a message from Home Assistant, the
+ * `display/wake` command, a known beacon coming near. None of them is
+ * somebody using the panel, so `ui/activity` stays as it is. Call from the
+ * loop's task only.
+ */
+void ohez_display_wake(void);
+
 #ifdef __cplusplus
 }
 #endif
