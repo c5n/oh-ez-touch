@@ -19,8 +19,8 @@
  * - A command becomes a call_service message (ha_command_message()).
  * - A state poll of the UI is answered from the task's copy of the states:
  *   the subscription keeps it current.
- * - A change of the dashboard (event lovelace_updated) asks the UI to fetch
- *   the page again.
+ * - A change of the dashboard on screen (event lovelace_updated, by its
+ *   url_path) asks the UI to fetch the page again.
  *
  * The page is built in the shared work buffer, at its front, with the JSON
  * documents' pool behind it, and handed to the UI as the result's payload
@@ -431,6 +431,10 @@ static size_t           slot_count;
 
 /* The subscription that feeds them, and the one for dashboard changes. */
 static uint32_t entities_sub_id;
+
+/* The dashboard of the page on screen ("" for the default one), set by a
+ * successful page load. */
+static char page_dashboard[HA_REF_LEN];
 static uint32_t lovelace_sub_id;
 
 static struct ha_slot_s *slot_find(const char *id)
@@ -498,6 +502,10 @@ static void event_filter(JsonDocument &filter)
     }
 
     filter["event"]["c"]["*"]["-"]["a"] = true;
+
+    /* lovelace_updated names the dashboard that changed; null for the
+     * default one. */
+    filter["event"]["data"]["url_path"] = true;
 }
 
 /* Parse the rest of an event message into the pool at `mem`. */
@@ -531,6 +539,14 @@ static void apply_event(JsonDocument &doc)
 
     if (id != 0 && id == lovelace_sub_id)
     {
+        /* Home Assistant reports a change of any dashboard. Only the one on
+         * screen is worth a reload: a reload fetches the whole dashboard and
+         * rebuilds the page. */
+        const char *changed = doc["event"]["data"]["url_path"] | "";
+
+        if (strcmp(changed, page_dashboard) != 0)
+            return;
+
         ESP_LOGI(TAG, "dashboard changed");
         flag_reload = true;
         return;
@@ -1053,6 +1069,7 @@ static void load_page(const struct ha_request_s *req)
     }
 
     ok = true;
+    strlcpy(page_dashboard, dashboard, sizeof(page_dashboard));
 
 done:
     if (ok == false)

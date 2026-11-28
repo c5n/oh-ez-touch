@@ -129,7 +129,8 @@ A `binary_sensor` reads "Open"/"Closed" for doors and windows,
 
 States are pushed: the panel subscribes to the entities of the page on screen
 (`subscribe_entities`) and shows a change when Home Assistant reports it. A
-change of the dashboard in Home Assistant reloads the page.
+change of the panel's dashboard in Home Assistant reloads the page. A change
+of another dashboard does not.
 
 ## Icons
 

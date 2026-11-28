@@ -134,7 +134,8 @@ Ein `binary_sensor` zeigt „Open“/„Closed“ für Türen und Fenster,
 
 Zustände werden übertragen: Das Panel abonniert die Entitäten der angezeigten
 Seite (`subscribe_entities`) und zeigt eine Änderung, sobald Home Assistant
-sie meldet. Eine Änderung des Dashboards in Home Assistant lädt die Seite neu.
+sie meldet. Eine Änderung des Dashboards des Panels in Home Assistant lädt die
+Seite neu. Eine Änderung eines anderen Dashboards lädt sie nicht neu.
 
 ## Icons
 
