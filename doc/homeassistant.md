@@ -176,7 +176,9 @@ the access token as the bearer token:
 
 The panel decodes the JPEG while it arrives and shrinks it to half the
 screen's size or less (about 160x92 in landscape), the same way as in an
-openHAB build. Only baseline JPEG is supported. A progressive JPEG or a PNG
+openHAB build. When the largest free heap block is too small for that, the
+panel asks for a smaller picture: on the ArduiTouch with BLE and MQTT on,
+the box is 120x69 or 90x51. Only baseline JPEG is supported. A progressive JPEG or a PNG
 shows "No picture", and the serial console names the reason.
 
 - **Camera**: `width` and `height` make Home Assistant scale the camera's
@@ -195,7 +197,11 @@ Assistant's own picture cards do. An image entity's state is the time of its
 last picture, so its picture is fetched again when that state changes.
 
 While the panel fetches a picture, the connector reads no WebSocket
-message. The messages wait in the socket until the picture is done.
+message. The messages wait in the socket until the picture is done, and a
+ring that arrives meanwhile is shown after it. The time depends on the
+picture's pixels, not on its file size: see
+[Resources on the panel](#resources-on-the-panel). Give an image entity a
+picture of camera size, not a photograph of several megapixels.
 
 ## Doorbell
 
@@ -298,6 +304,44 @@ with the demo integration, over WLAN, BLE scan active, MQTT on):
 The heap values come from `GET /api/status` polled every 100 ms. A page
 load costs about 9 KB of heap for a moment. Without MQTT the panel has
 about 8 KB more free heap, without BLE about 20 KB more.
+
+Pictures and the doorbell, measured on the same panel (this change before
+its rebase onto `next` with the review fixes;
+dashboard `ohez-door` of the bench, each picture opened by a ring of
+`input_boolean.doorbell`):
+
+| Picture | Arrives as | Shown at | Ring to picture |
+| --- | --- | --- | --- |
+| `camera.demo_camera`, progressive JPEG 600x410 | 150x103 baseline (scaled by Home Assistant) | 50x35 to 75x51 | 0.2 to 0.3 s |
+| generic camera, JPEG 4000x3000 (1.6 MB) | 500x375 baseline (scaled by Home Assistant) | 84x63 | 0.5 s |
+| image entity, baseline JPEG 640x480 (14 KB) | as stored | 92x69 | 0.4 s |
+| image entity, baseline JPEG 1920x1080 (39 KB) | as stored | 67x38 | 1.5 s |
+| image entity, baseline JPEG 4000x3000 (1.6 MB) | as stored | 91x69 | 20 s |
+| PNG camera, progressive image entity | | "No picture" | |
+
+| Measurement | Value |
+| --- | --- |
+| Stack low water after page loads and picture requests | 2140 bytes free of 6144 (a picture request is not deeper than a page load) |
+| Free heap while a picture is decoded (lowest sample) | 11.2 KB, largest block 7.4 KB |
+| Free heap idle after the tests | 36.7 to 40.0 KB, largest block 32.8 to 36.9 KB |
+| A ring during a page load, a page load during a ring | both done; the ring's event is read during the page load |
+| `event`, `input_boolean` as ring entity | ring |
+
+Repeated after the rebase onto `next` (23e865d; MQTT discovery off,
+else the same configuration):
+
+| Measurement | Value |
+| --- | --- |
+| `event`, `input_boolean`, `input_button` as ring entity | ring; a change of ring entity follows the new one |
+| Image entity, baseline JPEG 640x480, by a ring | shown at 64x48, ring to picture 0.35 s |
+| Free heap while a picture is decoded (lowest sample) | 20.2 KB, largest block 15.9 KB |
+| Free heap idle | 38.5 to 40.0 KB, largest block 28.7 to 32.8 KB |
+| A ring during a dashboard change | both done |
+| Dashboard `ohez-deep` (a card 11 levels deep) | loads with 4 tiles, one value left out |
+| Stack low water after all of the above | 1948 bytes free of 6144 (after the `ohez-deep` view) |
+
+The box of a picture follows the largest heap block, so the smaller
+largest block gives a smaller picture than in the first run.
 
 The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
 not run the Home Assistant build on a panel yet.

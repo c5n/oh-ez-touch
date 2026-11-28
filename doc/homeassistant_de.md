@@ -183,7 +183,9 @@ mit dem Zugriffstoken als Bearer-Token:
 
 Das Panel decodiert das JPEG, während es ankommt, und verkleinert es auf
 höchstens die halbe Bildschirmgröße (im Querformat etwa 160x92), genauso wie
-in einem openHAB-Build. Nur Baseline-JPEG wird unterstützt. Ein progressives
+in einem openHAB-Build. Ist der größte freie Heap-Block dafür zu klein,
+fragt das Panel ein kleineres Bild an: auf dem ArduiTouch mit BLE und MQTT
+ist die Box 120x69 oder 90x51. Nur Baseline-JPEG wird unterstützt. Ein progressives
 JPEG oder ein PNG zeigt „No picture“, und die serielle Konsole nennt den
 Grund.
 
@@ -205,7 +207,10 @@ sich dieser Zustand ändert.
 
 Während das Panel ein Bild abruft, liest der Connector keine
 WebSocket-Nachricht. Die Nachrichten warten im Socket, bis das Bild fertig
-ist.
+ist, und ein Klingeln in dieser Zeit erscheint danach. Die Dauer hängt von
+den Pixeln des Bildes ab, nicht von seiner Dateigröße: siehe
+[Ressourcen auf dem Panel](#ressourcen-auf-dem-panel). Geben Sie einer
+Image-Entität ein Bild in Kameragröße, kein Foto mit mehreren Megapixeln.
 
 ## Türklingel
 
@@ -314,6 +319,44 @@ mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
 Die Heap-Werte stammen aus `GET /api/status`, abgefragt alle 100 ms. Ein
 Seitenaufbau kostet kurzzeitig etwa 9 KB Heap. Ohne MQTT hat das Panel etwa
 8 KB mehr freien Heap, ohne BLE etwa 20 KB mehr.
+
+Bilder und Türklingel, gemessen auf demselben Panel (diese Änderung vor dem
+Rebase auf `next` mit den Review-Korrekturen;
+Dashboard `ohez-door` des Bench, jedes Bild geöffnet durch ein Klingeln von
+`input_boolean.doorbell`):
+
+| Bild | Kommt an als | Angezeigt mit | Klingeln bis Bild |
+| --- | --- | --- | --- |
+| `camera.demo_camera`, progressives JPEG 600x410 | 150x103 Baseline (von Home Assistant verkleinert) | 50x35 bis 75x51 | 0,2 bis 0,3 s |
+| generische Kamera, JPEG 4000x3000 (1,6 MB) | 500x375 Baseline (von Home Assistant verkleinert) | 84x63 | 0,5 s |
+| Image-Entität, Baseline-JPEG 640x480 (14 KB) | wie gespeichert | 92x69 | 0,4 s |
+| Image-Entität, Baseline-JPEG 1920x1080 (39 KB) | wie gespeichert | 67x38 | 1,5 s |
+| Image-Entität, Baseline-JPEG 4000x3000 (1,6 MB) | wie gespeichert | 91x69 | 20 s |
+| PNG-Kamera, progressive Image-Entität | | „No picture“ | |
+
+| Messung | Wert |
+| --- | --- |
+| Stack low water nach Seitenaufbau und Bildanfragen | 2140 von 6144 Byte frei (eine Bildanfrage geht nicht tiefer als ein Seitenaufbau) |
+| Freier Heap beim Decodieren eines Bildes (niedrigster Messwert) | 11,2 KB, größter Block 7,4 KB |
+| Freier Heap in Ruhe nach den Tests | 36,7 bis 40,0 KB, größter Block 32,8 bis 36,9 KB |
+| Klingeln während eines Seitenaufbaus, Seitenaufbau während eines Klingelns | beides erledigt; das Ereignis des Klingelns wird während des Seitenaufbaus gelesen |
+| `event`, `input_boolean` als Klingel-Entität | klingelt |
+
+Wiederholt nach dem Rebase auf `next` (23e865d; MQTT-Discovery aus,
+sonst dieselbe Konfiguration):
+
+| Messung | Wert |
+| --- | --- |
+| `event`, `input_boolean`, `input_button` als Klingel-Entität | klingelt; nach einem Wechsel folgt das Panel der neuen Entität |
+| Image-Entität, Baseline-JPEG 640x480, durch Klingeln | angezeigt in 64x48, Klingeln bis Bild 0,35 s |
+| Freier Heap beim Decodieren eines Bildes (niedrigster Messwert) | 20,2 KB, größter Block 15,9 KB |
+| Freier Heap in Ruhe | 38,5 bis 40,0 KB, größter Block 28,7 bis 32,8 KB |
+| Klingeln während eines Dashboard-Wechsels | beides erledigt |
+| Dashboard `ohez-deep` (eine Karte 11 Ebenen tief) | wird mit 4 Kacheln geladen, ein Wert ausgelassen |
+| Stack low water nach allen obigen Schritten | 1948 von 6144 Byte frei (nach der Ansicht `ohez-deep`) |
+
+Die Größe eines Bildes richtet sich nach dem größten Heap-Block. Mit dem
+kleineren größten Block ist das Bild kleiner als beim ersten Durchlauf.
 
 Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
 Home-Assistant-Build noch nicht auf einem Panel ausgeführt.

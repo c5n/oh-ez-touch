@@ -80,7 +80,14 @@
       build does with an Image item. See
       [Pictures](homeassistant.md#pictures-cameras-and-image-entities) and
       [Doorbell](homeassistant.md#doorbell).
-- [ ] homeassistant: Test the camera picture and the doorbell on a panel.
+- [x] homeassistant: Test the camera picture and the doorbell on a panel.
+      ArduiTouch 2.4", BLE and MQTT on: a ring shows the camera's picture
+      in 0.2 to 0.5 s; free heap at least 11.2 KB while a picture is
+      decoded. See
+      [Resources on the panel](homeassistant.md#resources-on-the-panel).
+- [ ] homeassistant, openhab_ui: Shrink a picture by any factor, not by a
+      whole one. When the heap makes the box small, a 150x103 camera
+      picture is shown at 50x35 instead of the box's 90x51.
 - [ ] homeassistant: Follow the visibility conditions of cards.
 - [x] openhab: Follow sitemap changes as well. `/rest/sitemaps/events` pushes
       formatted labels, colours and visibility, which `/rest/events` does not.
