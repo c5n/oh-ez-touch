@@ -77,6 +77,7 @@ Kacheln, bis sechs voll sind:
 | --- | --- |
 | `tile`, `button`, `entity`, `light`, `thermostat`, `media-control`, `picture-entity` und jede andere Karte mit einer `entity` | eine Kachel für die Entität |
 | `entities`, `glance` | eine Kachel pro Zeile, die eine Entität nennt |
+| `picture-glance` | eine Kachel für ihr `camera_image`, benannt nach dem `title` der Karte, danach eine Kachel pro Zeile wie bei `glance` |
 | `vertical-stack`, `horizontal-stack`, `grid` | die enthaltenen Karten, zwei Ebenen tief |
 | eine Karte mit `tap_action: navigate` und ohne Entität | eine Link-Kachel zu dieser Ansicht |
 | `heading`, `markdown` und andere Karten ohne Entität | keine |
@@ -150,6 +151,7 @@ Domäne und Attribute einer Entität bestimmen den Kacheltyp:
 | `select`, `input_select` | Auswahl | `select_option` |
 | `media_player` | Player | `media_play`, `media_pause`, `media_next_track`, `media_previous_track` |
 | `sensor` mit einer Zahl | Zahl mit Einheit, nur lesend | nichts |
+| `camera`, `image` | Bild: Die Kachel zeigt „View“, ein Tippen öffnet das Bild (siehe [Bilder](#bilder-kameras-und-image-entitäten)) | nichts |
 | alles andere (`binary_sensor`, Textsensoren, `person`, `weather`, ...) | Text, nur lesend | nichts |
 
 Eine Rollladen-Kachel zählt wie openHAB: 0 ist offen, 100 ist geschlossen.
@@ -162,6 +164,86 @@ Zustände werden übertragen: Das Panel abonniert die Entitäten der angezeigten
 Seite (`subscribe_entities`) und zeigt eine Änderung, sobald Home Assistant
 sie meldet. Eine Änderung des Dashboards des Panels in Home Assistant lädt die
 Seite neu. Eine Änderung eines anderen Dashboards lädt sie nicht neu.
+
+## Bilder: Kameras und Image-Entitäten
+
+Eine Kachel einer `camera`- oder `image`-Entität funktioniert wie die Kachel
+eines openHAB-Image-Elements (siehe
+[Bild](sitemap_de.md#bild-eine-türklingel-oder-eine-kamera)): Sie zeigt den
+Namen und „View“, und ein Tippen öffnet das Bild so groß, wie der Bildschirm
+es zulässt. Ein Tippen auf das Bild ruft es erneut ab.
+
+Das Panel ruft das Bild über unverschlüsseltes HTTP ab, neben dem WebSocket,
+mit dem Zugriffstoken als Bearer-Token:
+
+| Entität | Anfrage |
+| --- | --- |
+| `camera` | `GET /api/camera_proxy/<entity>?width=<w>&height=<h>` |
+| `image` | `GET /api/image_proxy/<entity>` |
+
+Das Panel decodiert das JPEG, während es ankommt, und verkleinert es auf
+höchstens die halbe Bildschirmgröße (im Querformat etwa 160x92), genauso wie
+in einem openHAB-Build. Nur Baseline-JPEG wird unterstützt. Ein progressives
+JPEG oder ein PNG zeigt „No picture“, und die serielle Konsole nennt den
+Grund.
+
+- **Kamera**: `width` und `height` lassen Home Assistant das JPEG der Kamera
+  vor dem Senden verkleinern. Home Assistant verwendet seine Skalierungsfaktoren
+  von 7/8 bis 1/8 und hält das Bild mindestens so groß wie die angefragte
+  Größe. Das verkleinerte Bild ist ein neues Baseline-JPEG, auch wenn die
+  Kamera ein progressives sendet. Das progressive JPEG der Demo-Kamera
+  (600x410, 44 KB) kommt als Baseline-JPEG mit 225x154 (11 KB) an. Ein Bild,
+  das kleiner als 8/7 der angefragten Größe ist, wird nicht verkleinert und
+  kommt so an, wie die Kamera es sendet. Eine PNG-Kamera wird nie verkleinert.
+- **Image-Entität**: Home Assistant sendet das Bild so, wie es gespeichert
+  ist. Es muss ein Baseline-JPEG sein.
+
+Ein geöffnetes Kamerabild wird alle 10 Sekunden erneut abgerufen, wie es die
+Bildkarten von Home Assistant selbst tun. Der Zustand einer Image-Entität ist
+die Zeit ihres letzten Bildes; ihr Bild wird deshalb erneut abgerufen, wenn
+sich dieser Zustand ändert.
+
+Während das Panel ein Bild abruft, liest der Connector keine
+WebSocket-Nachricht. Die Nachrichten warten im Socket, bis das Bild fertig
+ist.
+
+## Türklingel
+
+Wenn die Klingel-Entität klingelt, wird das Panel aktiviert, spielt einen
+Klingelton ab und zeigt das Bild der Kamera- oder Image-Entität über dem
+aktuellen Bildschirminhalt, wie in einem openHAB-Build (siehe
+[Türklingel](configuration_de.md#türklingel)). Bei einem weiteren Klingeln
+während der Anzeige wird das Bild erneut abgerufen. Eine Berührung hält das
+Bild offen.
+
+| Einstellung | Standardwert | Beschreibung |
+| --- | --- | --- |
+| Ring entity | | Die Entität, die klingelt. Leer schaltet die Türklingel aus. |
+| Camera entity | | Die `camera`- oder `image`-Entität mit dem Bild der Türklingel. |
+| Show picture for | 30 | Sekunden, bis das Bild wieder verschwindet. 0 lässt es offen, bis die Zurück-Leiste getippt wird. |
+
+Auf dem Panel stehen diese Einstellungen im Abschnitt **Home Assistant**
+unter den Feldern des Servers. `config.json` speichert sie als
+`doorbell_ring`, `doorbell_image` und `doorbell_show` im Abschnitt
+`homeassistant`.
+
+Was ein Klingeln ist, hängt von der Domäne der Klingel-Entität ab:
+
+| Domäne | Ein Klingeln ist |
+| --- | --- |
+| `event` (zum Beispiel `event.front_door_ding` mit der Geräteklasse `doorbell`) | jeder neue Zustand. Der Zustand ist die Zeit des letzten Ereignisses. |
+| `button`, `input_button` | jeder neue Zustand. Der Zustand ist die Zeit des letzten Drückens. |
+| `binary_sensor`, `input_boolean`, `switch` und jede andere Domäne | der Wechsel zu `on`. Eine Entität, die `on` bleibt, klingelt einmal. |
+
+Ein Wechsel zu `unavailable` oder `unknown` klingelt nie. Eine
+`event`-Entität, die nach einem Neustart von Home Assistant mit ihrer alten
+Zeit aus `unavailable` zurückkommt, klingelt ebenfalls nicht.
+
+Die Klingel-Entität muss nicht auf dem Dashboard stehen. Das Panel abonniert
+sie mit einem eigenen `subscribe_entities` über die eine WebSocket-Verbindung,
+solange eine Klingel-Entität eingestellt ist. Das braucht keine zweite
+Verbindung und keinen eigenen Puffer. Ein Klingeln, während das Panel keine
+Verbindung zu Home Assistant hat, geht verloren.
 
 ## Icons
 
@@ -179,7 +261,9 @@ das Platzhalter-Icon.
 - Nur unverschlüsseltes HTTP und WebSocket, kein TLS.
 - Sechs Kacheln pro Seite, drei Uhr-Elemente. Karten nach der sechsten Kachel
   werden nicht angezeigt.
-- Kein Bild einer `camera`- oder `image`-Entität und keine Türklingel.
+- Bilder: nur Baseline-JPEG, höchstens die halbe Bildschirmgröße, kein PNG
+  und kein progressives JPEG (das Bild einer Kamera verkleinert Home
+  Assistant, es kommt als Baseline-JPEG an). Kein Live-Stream.
 - Keine bedingten Karten und keine Sichtbarkeitsregeln: Eine Karte wird
   angezeigt, ob ihre Bedingungen erfüllt sind oder nicht.
 - Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und

@@ -4,8 +4,10 @@
  * The Home Assistant connector's pure parts: the WebSocket frame header, the
  * Lovelace view to tiles, the entity states to tile types and panel states,
  * the panel's commands to call_service messages, the JSON pool the
- * connector parses into (ha_arena.hpp), and how it reads JSON from the socket
- * (ha_json.hpp).
+ * connector parses into (ha_arena.hpp), how it reads JSON from the socket
+ * (ha_json.hpp), the picture paths, the doorbell's ring, and the HTTP
+ * response of a picture request (ha_http.c, its body read from a socket
+ * pair).
  *
  * The fixtures are real answers of Home Assistant 2026.11.1 with the demo
  * integration: fixtures/ha_dashboard.json is lovelace/config for a test
@@ -21,7 +23,11 @@
 
 #include <unity.h>
 
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include "homeassistant/ha_arena.hpp"
+#include "homeassistant/ha_http.h"
 #include "homeassistant/ha_json.hpp"
 #include "homeassistant/ha_model.hpp"
 #include "homeassistant/ha_ws.h"
@@ -825,6 +831,231 @@ static void test_json_find_views(void)
     TEST_ASSERT_FALSE(ha_json_find_key(none, "views"));
 }
 
+/* ----------------------------------------------------------------- pictures */
+
+static void classify_inline(const char *id, const char *json)
+{
+    JsonDocument st;
+
+    TEST_ASSERT_FALSE(deserializeJson(st, json));
+    memset(&tile, 0, sizeof(tile));
+    tile.kind = HA_TILE_ENTITY;
+    strlcpy(tile.entity, id, sizeof(tile.entity));
+    ha_tile_apply_state(&tile, st.as<JsonVariantConst>(), &entity);
+}
+
+static void test_camera_and_image_tiles(void)
+{
+    /* The demo camera's state object, its access token cut short. */
+    classify_inline("camera.demo_camera",
+                    "{\"s\":\"streaming\",\"a\":{\"access_token\":\"eaa2\","
+                    "\"entity_picture\":\"/api/camera_proxy/camera.demo_camera?token=eaa2\","
+                    "\"friendly_name\":\"Demo camera\",\"supported_features\":2}}");
+    TEST_ASSERT_EQUAL(type_image, tile.type);
+    TEST_ASSERT_TRUE(tile.read_only);
+    TEST_ASSERT_EQUAL_STRING("Demo camera", tile.label);
+    TEST_ASSERT_EQUAL_STRING("camera", tile.icon_name);
+    TEST_ASSERT_EQUAL(HA_CAMERA_REFRESH_MS, ha_picture_refresh_ms(tile.entity));
+
+    /* An image entity's state is the time of its picture: a new picture is a
+     * state change, so no refresh of its own. */
+    classify_inline("image.front_door",
+                    "{\"s\":\"2026-11-28T10:00:00+00:00\",\"a\":{\"friendly_name\":\"Door\"}}");
+    TEST_ASSERT_EQUAL(type_image, tile.type);
+    TEST_ASSERT_EQUAL(0, ha_picture_refresh_ms(tile.entity));
+    TEST_ASSERT_EQUAL_STRING("camera", tile.icon_name);
+    TEST_ASSERT_EQUAL_STRING("2026-11-28T10:00:00+00:00", tile.state);
+
+    /* Only cameras have a refresh. */
+    TEST_ASSERT_EQUAL(0, ha_picture_refresh_ms("switch.ac"));
+}
+
+static void test_picture_glance_card(void)
+{
+    static const char view_json[] =
+        "{\"title\":\"Door\",\"cards\":["
+        "{\"type\":\"picture-glance\",\"title\":\"Front door\","
+        "\"camera_image\":\"camera.demo_camera\","
+        "\"entities\":[\"lock.front_door\",{\"entity\":\"binary_sensor.door\"}]},"
+        "{\"type\":\"picture-entity\",\"entity\":\"image.snapshot\"}]}";
+    JsonDocument filter;
+    JsonDocument view;
+
+    ha_view_filter(filter);
+    TEST_ASSERT_FALSE(deserializeJson(view, view_json, DeserializationOption::Filter(filter)));
+
+    struct ha_view_s views[1] = {{"Home", "home", false}};
+
+    ha_view_build(view.as<JsonVariantConst>(), false, "", views, 1, &page);
+
+    TEST_ASSERT_EQUAL(5, page.tile_count);
+    TEST_ASSERT_EQUAL(HA_TILE_BACK, page.tiles[0].kind);
+    TEST_ASSERT_EQUAL_STRING("camera.demo_camera", page.tiles[1].entity);
+    TEST_ASSERT_EQUAL_STRING("Front door", page.tiles[1].name);
+    TEST_ASSERT_EQUAL_STRING("picture-glance", page.tiles[1].card);
+    TEST_ASSERT_EQUAL_STRING("lock.front_door", page.tiles[2].entity);
+    TEST_ASSERT_EQUAL_STRING("binary_sensor.door", page.tiles[3].entity);
+    TEST_ASSERT_EQUAL_STRING("image.snapshot", page.tiles[4].entity);
+
+    /* A picture-glance card without a camera gives its entities only. */
+    TEST_ASSERT_FALSE(deserializeJson(
+        view, "{\"cards\":[{\"type\":\"picture-glance\",\"entities\":[\"switch.ac\"]}]}",
+        DeserializationOption::Filter(filter)));
+    ha_view_build(view.as<JsonVariantConst>(), false, "", views, 1, &page);
+    TEST_ASSERT_EQUAL(2, page.tile_count);
+    TEST_ASSERT_EQUAL_STRING("switch.ac", page.tiles[1].entity);
+}
+
+static void test_image_path(void)
+{
+    char path[160];
+
+    TEST_ASSERT_TRUE(ha_image_path("camera.demo_camera", 160, 92, path, sizeof(path)));
+    TEST_ASSERT_EQUAL_STRING("/api/camera_proxy/camera.demo_camera?width=160&height=92", path);
+
+    TEST_ASSERT_TRUE(ha_image_path("image.front_door", 160, 92, path, sizeof(path)));
+    TEST_ASSERT_EQUAL_STRING("/api/image_proxy/image.front_door", path);
+
+    /* No picture for other domains, and nothing that would need escaping. */
+    TEST_ASSERT_FALSE(ha_image_path("light.ceiling_lights", 160, 92, path, sizeof(path)));
+    TEST_ASSERT_FALSE(ha_image_path("camera.a b", 160, 92, path, sizeof(path)));
+    TEST_ASSERT_FALSE(ha_image_path("camera.a?x=1", 160, 92, path, sizeof(path)));
+    TEST_ASSERT_FALSE(ha_image_path("", 160, 92, path, sizeof(path)));
+
+    /* Too long for the buffer. */
+    TEST_ASSERT_FALSE(ha_image_path("camera.demo_camera", 160, 92, path, 20));
+}
+
+/* ----------------------------------------------------------------- the bell */
+
+static void test_bell_rings(void)
+{
+    /* A binary_sensor or input_boolean rings on the change to on. */
+    TEST_ASSERT_TRUE(ha_bell_rings("binary_sensor.doorbell", "off", "on"));
+    TEST_ASSERT_TRUE(ha_bell_rings("input_boolean.doorbell", "unknown", "on"));
+    TEST_ASSERT_FALSE(ha_bell_rings("binary_sensor.doorbell", "on", "off"));
+    TEST_ASSERT_FALSE(ha_bell_rings("binary_sensor.doorbell", "on", "on"));
+    TEST_ASSERT_FALSE(ha_bell_rings("binary_sensor.doorbell", "off", "unavailable"));
+
+    /* An event entity rings on every new time, also the first one. */
+    TEST_ASSERT_TRUE(ha_bell_rings("event.doorbell", "2026-11-28T10:00:00.000+00:00",
+                                   "2026-11-28T10:05:00.000+00:00"));
+    TEST_ASSERT_TRUE(ha_bell_rings("event.doorbell", "unknown", "2026-11-28T10:05:00.000+00:00"));
+    TEST_ASSERT_FALSE(ha_bell_rings("event.doorbell", "2026-11-28T10:05:00.000+00:00",
+                                    "2026-11-28T10:05:00.000+00:00"));
+    TEST_ASSERT_FALSE(ha_bell_rings("event.doorbell", "2026-11-28T10:05:00.000+00:00",
+                                    "unavailable"));
+
+    /* Home Assistant restarted: back from unavailable with the old time. */
+    TEST_ASSERT_FALSE(ha_bell_rings("event.doorbell", "unavailable",
+                                    "2026-11-28T10:05:00.000+00:00"));
+
+    /* A button and an input_button are presses with a time, too. */
+    TEST_ASSERT_TRUE(ha_bell_rings("input_button.ring", "2026-11-28T10:00:00+00:00",
+                                   "2026-11-28T10:01:00+00:00"));
+    TEST_ASSERT_TRUE(ha_bell_rings("button.push", "unknown", "2026-11-28T10:01:00+00:00"));
+
+    TEST_ASSERT_FALSE(ha_bell_rings("binary_sensor.doorbell", NULL, NULL));
+    TEST_ASSERT_TRUE(ha_bell_rings("binary_sensor.doorbell", NULL, "on"));
+}
+
+/* --------------------------------------------------------------- HTTP */
+
+static void test_http_head(void)
+{
+    struct ha_http_head_s h;
+
+    /* What Home Assistant 2026.11.1 answers for /api/camera_proxy. */
+    TEST_ASSERT_TRUE(ha_http_parse_head("HTTP/1.1 200 OK\r\n"
+                                        "Content-Type: image/jpg\r\n"
+                                        "Referrer-Policy: no-referrer\r\n"
+                                        "X-Content-Type-Options: nosniff\r\n"
+                                        "Server: \r\n"
+                                        "X-Frame-Options: SAMEORIGIN\r\n"
+                                        "Content-Length: 10554\r\n"
+                                        "Date: Sat, 28 Nov 2026 02:17:35 GMT\r\n"
+                                        "\r\n",
+                                        &h));
+    TEST_ASSERT_EQUAL(200, h.status);
+    TEST_ASSERT_EQUAL(10554, h.content_length);
+    TEST_ASSERT_FALSE(h.chunked);
+    TEST_ASSERT_EQUAL_STRING("image/jpg", h.content_type);
+
+    TEST_ASSERT_TRUE(ha_http_parse_head("HTTP/1.1 401 Unauthorized\r\n"
+                                        "content-type: text/plain; charset=utf-8\r\n"
+                                        "transfer-encoding: gzip, chunked\r\n\r\n",
+                                        &h));
+    TEST_ASSERT_EQUAL(401, h.status);
+    TEST_ASSERT_EQUAL(-1, h.content_length);
+    TEST_ASSERT_TRUE(h.chunked);
+    TEST_ASSERT_EQUAL_STRING("text/plain", h.content_type);
+
+    TEST_ASSERT_FALSE(ha_http_parse_head("SSH-2.0-OpenSSH\r\n\r\n", &h));
+    TEST_ASSERT_FALSE(ha_http_parse_head("HTTP/1.1 OK\r\n\r\n", &h));
+}
+
+static void test_http_chunk_size(void)
+{
+    uint32_t n;
+
+    TEST_ASSERT_TRUE(ha_http_parse_chunk_size("1a2B", &n));
+    TEST_ASSERT_EQUAL_UINT32(0x1a2b, n);
+    TEST_ASSERT_TRUE(ha_http_parse_chunk_size("0", &n));
+    TEST_ASSERT_EQUAL_UINT32(0, n);
+    TEST_ASSERT_TRUE(ha_http_parse_chunk_size("10;name=value", &n));
+    TEST_ASSERT_EQUAL_UINT32(16, n);
+    TEST_ASSERT_FALSE(ha_http_parse_chunk_size("", &n));
+    TEST_ASSERT_FALSE(ha_http_parse_chunk_size("xyz", &n));
+    TEST_ASSERT_FALSE(ha_http_parse_chunk_size("ffffffffff", &n));
+}
+
+/* Read a whole body through ha_http_read() from the far end of a socket pair
+ * that `wire` was written to, in reads of `step` bytes. */
+static std::string http_body(bool chunked, int64_t length, const std::string &wire, size_t step)
+{
+    int sv[2];
+
+    TEST_ASSERT_EQUAL(0, socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+    TEST_ASSERT_EQUAL((ssize_t)wire.size(), write(sv[1], wire.data(), wire.size()));
+    close(sv[1]);
+
+    static struct ha_http_s http;
+
+    memset(&http, 0, sizeof(http));
+    http.fd = sv[0];
+    http.timeout_ms = 1000;
+    http.head.chunked = chunked;
+    http.head.content_length = length;
+    http.left = chunked ? 0 : (length >= 0 ? (uint64_t)length : UINT64_MAX);
+
+    std::string body;
+    char        buf[64];
+    int         n;
+
+    while ((n = ha_http_read(&http, buf, step < sizeof(buf) ? step : sizeof(buf))) > 0)
+        body.append(buf, (size_t)n);
+
+    TEST_ASSERT_EQUAL(0, n);
+    ha_http_close(&http);
+
+    return body;
+}
+
+static void test_http_body_framing(void)
+{
+    /* Content-Length: what comes after the body is not read. */
+    TEST_ASSERT_EQUAL_STRING("hello", http_body(false, 5, "helloEXTRA", 3).c_str());
+
+    /* Chunked, with an extension and a trailer. */
+    TEST_ASSERT_EQUAL_STRING(
+        "Wikipedia in\r\n\r\nchunks.",
+        http_body(true, -1, "4\r\nWiki\r\n5;x=y\r\npedia\r\nE\r\n in\r\n\r\nchunks.\r\n0\r\nX: 1\r\n\r\n", 7)
+            .c_str());
+
+    /* No length, not chunked: the body ends with the connection. */
+    TEST_ASSERT_EQUAL_STRING("all of it", http_body(false, -1, "all of it", 4).c_str());
+}
+
 void test_ha_model_run(void)
 {
     RUN_TEST(test_ws_header_lengths);
@@ -842,6 +1073,13 @@ void test_ha_model_run(void)
     RUN_TEST(test_changes);
     RUN_TEST(test_commands);
     RUN_TEST(test_icon_reference_form);
+    RUN_TEST(test_camera_and_image_tiles);
+    RUN_TEST(test_picture_glance_card);
+    RUN_TEST(test_image_path);
+    RUN_TEST(test_bell_rings);
+    RUN_TEST(test_http_head);
+    RUN_TEST(test_http_chunk_size);
+    RUN_TEST(test_http_body_framing);
     RUN_TEST(test_arena_newest_block);
     RUN_TEST(test_arena_older_block);
     RUN_TEST(test_arena_peaks);

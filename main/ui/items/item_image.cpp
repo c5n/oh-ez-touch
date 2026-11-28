@@ -295,8 +295,7 @@ void item_image_popup(const char *website, const char *item_name, const char *la
 
     char link[STR_LINK_LEN];
 
-    if ((size_t)snprintf(link, sizeof(link), "%s/rest/items/%s", website, item_name)
-        >= sizeof(link))
+    if (connector_item_link(link, sizeof(link), website, item_name) == false)
         return;
 
     popup_item.cleanItem();

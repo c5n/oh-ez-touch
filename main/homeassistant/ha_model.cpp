@@ -5,6 +5,7 @@
  */
 #include "ha_model.hpp"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,6 +71,7 @@ static void card_filter(JsonObject f, int depth)
     f["icon"] = true;
     f["title"] = true;
     f["entities"] = true;
+    f["camera_image"] = true;
     f["tap_action"]["action"] = true;
     f["tap_action"]["navigation_path"] = true;
 
@@ -251,6 +253,19 @@ static void add_card(struct view_builder_s *b, JsonVariantConst card)
             add_clock_rows(b, card["entities"]);
             return;
         }
+
+        for (JsonVariantConst row : card["entities"].as<JsonArrayConst>())
+            add_row(b, row, type);
+        return;
+    }
+
+    /* A picture-glance card: its camera first, then its entities as a
+     * glance card's. The card's title names the camera's tile. */
+    const char *camera = card["camera_image"].as<const char *>();
+
+    if (strcmp(type, "picture-glance") == 0)
+    {
+        add_entity(b, camera, card["title"].as<const char *>(), NULL, type);
 
         for (JsonVariantConst row : card["entities"].as<JsonArrayConst>())
             add_row(b, row, type);
@@ -524,7 +539,8 @@ static const char *icon_from_entity(const char *id, const char *device_class)
         {"script", "settings"},       {"button", "switch"},       {"select", "settings"},
         {"input_select", "settings"}, {"number", "slider"},       {"input_number", "slider"},
         {"person", "presence"},       {"device_tracker", "presence"},
-        {"weather", "sun_clouds"},    {"camera", "camera"},       {"siren", "siren"},
+        {"weather", "sun_clouds"},    {"camera", "camera"},       {"image", "camera"},
+        {"siren", "siren"},
         {"alarm_control_panel", "shield"}, {"valve", "water"},    {"sun", "sun"},
     };
 
@@ -668,6 +684,13 @@ void ha_tile_apply_state(struct ha_tile_s *t, JsonVariantConst st, struct ha_ent
     else if (in_domain(id, "media_player"))
     {
         t->type = type_player;
+    }
+    else if (in_domain(id, "camera") || in_domain(id, "image"))
+    {
+        /* The picture is behind the tap, as an openHAB Image item's; see
+         * ha_picture_refresh_ms() for when it is fetched again. */
+        t->type = type_image;
+        t->read_only = true;
     }
     else if (in_domain(id, "sensor") && e->state[0] != '\0')
     {
@@ -928,4 +951,65 @@ size_t ha_command_message(const struct ha_entity_s *e, const char *command, uint
     serializeJson(doc, out, out_size);
 
     return len;
+}
+
+/* ---------------------------------------------------------------- pictures */
+
+uint32_t ha_picture_refresh_ms(const char *entity)
+{
+    return in_domain(entity, "camera") ? HA_CAMERA_REFRESH_MS : 0;
+}
+
+bool ha_image_path(const char *entity, uint16_t max_w, uint16_t max_h, char *out,
+                   size_t out_size)
+{
+    int len;
+
+    /* An entity id is letters, digits, '_' and one '.'; nothing to escape. */
+    for (const char *c = entity; *c != '\0'; c++)
+        if (!(isalnum((unsigned char)*c) || *c == '_' || *c == '.'))
+            return false;
+
+    /* A width and a height make Home Assistant scale a camera's JPEG down
+     * itself, with TurboJPEG, by the smallest of its factors (7/8 to 1/8)
+     * that keeps it at least that large. The scaled picture is a new
+     * baseline JPEG, also when the camera sent a progressive one. A picture
+     * that 7/8 would make smaller than the box comes as the camera sent it.
+     * The image entity has no such parameters: it sends the picture as it
+     * is stored. */
+    if (in_domain(entity, "camera"))
+        len = snprintf(out, out_size, "/api/camera_proxy/%s?width=%u&height=%u", entity,
+                       (unsigned)max_w, (unsigned)max_h);
+    else if (in_domain(entity, "image"))
+        len = snprintf(out, out_size, "/api/image_proxy/%s", entity);
+    else
+        return false;
+
+    return len > 0 && (size_t)len < out_size;
+}
+
+/* ---------------------------------------------------------------- the bell */
+
+/* Domains whose state is the time of the last event: every new time is one
+ * more press. */
+static const char *const moment_domains[] = {"event", "button", "input_button", NULL};
+
+bool ha_bell_rings(const char *entity, const char *old_state, const char *new_state)
+{
+    if (new_state == NULL || new_state[0] == '\0' || strcmp(new_state, "unavailable") == 0
+        || strcmp(new_state, "unknown") == 0)
+        return false;
+
+    if (old_state == NULL)
+        old_state = "";
+
+    if (in_any_domain(entity, moment_domains))
+    {
+        /* Back from "unavailable" after a restart of Home Assistant, the
+         * state is the old time again: not a press. */
+        return strcmp(old_state, "unavailable") != 0 && strcmp(new_state, old_state) != 0;
+    }
+
+    /* A binary_sensor, an input_boolean, a switch: the change to on. */
+    return strcmp(new_state, "on") == 0 && strcmp(old_state, "on") != 0;
 }

@@ -21,6 +21,12 @@
  *   the subscription keeps it current.
  * - A change of the dashboard on screen (event lovelace_updated, by its
  *   url_path) asks the UI to fetch the page again.
+ * - The doorbell's ring entity has a subscribe_entities of its own, kept for
+ *   as long as a ring entity is set, whatever page is on screen. A ring
+ *   (ha_bell_rings()) sets a flag the UI takes.
+ * - A camera's or an image entity's picture is the one thing that does not
+ *   come over the WebSocket: it is a GET of its own (ha_http.c), decoded
+ *   while it arrives (openhab/image_decode.c, which is connector-neutral).
  *
  * The page is built in the shared work buffer, at its front, with the JSON
  * documents' pool behind it, and handed to the UI as the result's payload
@@ -29,18 +35,20 @@
  * model.
  *
  * The task reads no Config: connector_configure() copies the four values it
- * needs under a lock.
+ * needs under a lock, and connector_bell_follow() the ring entity.
  */
 #include "sdkconfig.h"
 
 #include "connector/connector.hpp"
 
 #include "ha_arena.hpp"
+#include "ha_http.h"
 #include "ha_json.hpp"
 #include "ha_model.hpp"
 #include "ha_ws.h"
 #include "icons/icon_set.hpp"
 #include "mem/work_buf.h"
+#include "openhab/image_decode.h"
 
 #include <ArduinoJson.h>
 
@@ -101,6 +109,7 @@ static struct
     int      port;
     char     token[256];
     char     clock_frame[STR_LABEL_LEN];
+    char     bell[HA_ENTITY_LEN]; /* the ring entity, "" for no doorbell */
     uint32_t revision;
 } config_copy;
 
@@ -187,6 +196,7 @@ static volatile bool flag_streaming;
 static volatile bool flag_resync;
 static volatile bool flag_reload;
 static volatile bool flag_link_reset;
+static volatile bool flag_ring;
 
 static void post_result(struct connector_result_s *res)
 {
@@ -423,6 +433,16 @@ static uint32_t entities_sub_id;
 static char page_dashboard[HA_REF_LEN];
 static uint32_t lovelace_sub_id;
 
+/* The doorbell's subscription, the entity it is for, and that entity's last
+ * state. `bell_known` is false until the subscription's first message: the
+ * state it brings is where the bell is, not a ring. Wider than a tile's
+ * state: an input_button's time ("2026-11-28T02:29:37.291136+00:00") is 32
+ * characters, and a time cut short would differ from every new one. */
+static uint32_t bell_sub_id;
+static char     bell_entity[HA_ENTITY_LEN];
+static char     bell_state[48];
+static bool     bell_known;
+
 static struct ha_slot_s *slot_find(const char *id)
 {
     for (size_t i = 0; i < slot_count; i++)
@@ -518,6 +538,35 @@ static bool parse_event(JsonDocument &doc, void *mem, size_t size)
     return true;
 }
 
+/* An event of the doorbell's subscription: its first message ("a") says
+ * where the bell is, a change ("c") may be a ring. After a reconnect the
+ * subscription starts again with an "a", which is no ring either. */
+static void apply_bell_event(JsonDocument &doc)
+{
+    const char *now = doc["event"]["a"][bell_entity]["s"].as<const char *>();
+
+    if (now != NULL)
+    {
+        strlcpy(bell_state, now, sizeof(bell_state));
+        bell_known = true;
+        return;
+    }
+
+    now = doc["event"]["c"][bell_entity]["+"]["s"].as<const char *>();
+
+    if (now == NULL)
+        return;
+
+    if (bell_known && ha_bell_rings(bell_entity, bell_state, now))
+    {
+        ESP_LOGI(TAG, "doorbell: %s %s -> %s", bell_entity, bell_state, now);
+        flag_ring = true;
+    }
+
+    strlcpy(bell_state, now, sizeof(bell_state));
+    bell_known = true;
+}
+
 /* A parsed event: a change of the page's entities goes into the cache and to
  * the UI, a dashboard change asks for a reload, anything else is old. */
 static void apply_event(JsonDocument &doc)
@@ -536,6 +585,12 @@ static void apply_event(JsonDocument &doc)
 
         ESP_LOGI(TAG, "dashboard changed");
         flag_reload = true;
+        return;
+    }
+
+    if (id != 0 && id == bell_sub_id)
+    {
+        apply_bell_event(doc);
         return;
     }
 
@@ -668,6 +723,40 @@ static bool subscribe_entities(void)
     return send_json(doc);
 }
 
+/* Follow the ring entity the UI asked for, or stop following one. Called on
+ * every turn of the task: an unchanged entity costs a strcmp. */
+static void bell_sync(void)
+{
+    char want[HA_ENTITY_LEN];
+
+    xSemaphoreTake(config_lock, portMAX_DELAY);
+    strlcpy(want, config_copy.bell, sizeof(want));
+    xSemaphoreGive(config_lock);
+
+    if (strcmp(want, bell_entity) == 0 && (bell_sub_id != 0 || want[0] == '\0'))
+        return;
+
+    unsubscribe(&bell_sub_id);
+    strlcpy(bell_entity, want, sizeof(bell_entity));
+    bell_known = false;
+    bell_state[0] = '\0';
+
+    if (want[0] == '\0')
+        return;
+
+    JsonDocument doc;
+
+    bell_sub_id = next_id++;
+    doc["id"] = bell_sub_id;
+    doc["type"] = "subscribe_entities";
+    doc["entity_ids"].to<JsonArray>().add(want);
+
+    if (send_json(doc) == false)
+        bell_sub_id = 0;
+    else
+        ESP_LOGI(TAG, "doorbell: following %s", want);
+}
+
 /* Read the next message, which has to be a small one, into `doc`. */
 static bool read_small(JsonDocument &doc, uint32_t timeout_ms)
 {
@@ -749,8 +838,10 @@ static bool connect_and_auth(void)
     send_json(doc);
 
     /* The page on screen keeps its tiles; its entities are listened for
-     * again, and the UI polls them once. */
+     * again, and the UI polls them once. The doorbell is followed again by
+     * the task's next turn. */
     entities_sub_id = 0;
+    bell_sub_id = 0;
 
     if (slot_count > 0)
         subscribe_entities();
@@ -766,6 +857,7 @@ static void disconnect(void)
     ha_ws_close(&ws);
     entities_sub_id = 0;
     lovelace_sub_id = 0;
+    bell_sub_id = 0;
     flag_streaming = false;
 }
 
@@ -1148,6 +1240,154 @@ static void send_command(const struct ha_request_s *req)
         disconnect();
 }
 
+/* The box an image request was asked to fit, out of its body ("160x92"). */
+static void image_box(const struct ha_request_s *req, uint16_t *max_w, uint16_t *max_h)
+{
+    unsigned w = 0, h = 0;
+
+    if (sscanf(req->body, "%ux%u", &w, &h) != 2 || w == 0 || h == 0 || w > 1024 || h > 1024)
+    {
+        w = 160;
+        h = 120;
+    }
+
+    *max_w = (uint16_t)w;
+    *max_h = (uint16_t)h;
+}
+
+static struct ha_http_s http;
+
+static size_t http_image_read(void *ctx, uint8_t *buf, size_t len)
+{
+    (void)ctx;
+
+    uint8_t sink[64];
+    size_t  done = 0;
+
+    while (done < len)
+    {
+        size_t   want = len - done;
+        uint8_t *to = buf;
+
+        if (to == NULL)
+        {
+            to = sink;
+
+            if (want > sizeof(sink))
+                want = sizeof(sink);
+        }
+        else
+        {
+            to += done;
+        }
+
+        int n = ha_http_read(&http, to, want);
+
+        if (n <= 0)
+            break;
+
+        done += (size_t)n;
+
+        /* One read is enough for TJpgDec, which asks again itself; a skip
+         * goes on until it is done. */
+        if (buf != NULL)
+            break;
+    }
+
+    return done;
+}
+
+static const char *image_decode_name(enum image_decode_e rc)
+{
+    switch (rc)
+    {
+    case IMAGE_DECODE_OK:          return "ok";
+    case IMAGE_DECODE_UNSUPPORTED: return "not a baseline JPEG";
+    case IMAGE_DECODE_NO_MEMORY:   return "out of memory";
+    case IMAGE_DECODE_BROKEN:
+    default:                       return "not a JPEG, or cut short";
+    }
+}
+
+/* A camera's or an image entity's picture: GET it with the access token,
+ * and decode it while it arrives. The WebSocket waits meanwhile; what Home
+ * Assistant sends on it stays in the socket until the picture is done. */
+static void perform_image(const struct ha_request_s *req)
+{
+    struct connector_result_s res = {};
+    char     path[160];
+    char     host[32];
+    char     token[256];
+    int      port;
+    uint16_t max_w, max_h;
+
+    res.type       = CONNECTOR_REQ_IMAGE;
+    res.generation = CONNECTOR_GENERATION_ALWAYS;
+    res.slot       = req->slot;
+
+    image_box(req, &max_w, &max_h);
+
+    xSemaphoreTake(config_lock, portMAX_DELAY);
+    strlcpy(host, config_copy.host, sizeof(host));
+    strlcpy(token, config_copy.token, sizeof(token));
+    port = config_copy.port;
+    xSemaphoreGive(config_lock);
+
+    if (ha_image_path(req->ref, max_w, max_h, path, sizeof(path)) == false)
+    {
+        ESP_LOGW(TAG, "no picture for \"%s\"", req->ref);
+        post_result(&res);
+        return;
+    }
+
+    if (ha_http_get(&http, host, (uint16_t)port, path, token, "image/jpeg, image/*",
+                    HA_IO_TIMEOUT_MS)
+        == false)
+    {
+        post_result(&res);
+        return;
+    }
+
+    if (http.head.status != 200)
+    {
+        ESP_LOGW(TAG, "GET %s: status %d", path, http.head.status);
+        ha_http_close(&http);
+        post_result(&res);
+        return;
+    }
+
+    /* Kept for the log: the close blanks the head. A PNG says what it is in
+     * its type; the decoder would only call it broken. */
+    char type[sizeof(http.head.content_type)];
+
+    strlcpy(type, http.head.content_type[0] ? http.head.content_type : "no type", sizeof(type));
+
+    struct image_decode_s img;
+    enum image_decode_e   rc = image_decode_jpeg(http_image_read, NULL, max_w, max_h, &img);
+
+    ha_http_close(&http);
+
+    if (rc != IMAGE_DECODE_OK)
+    {
+        ESP_LOGW(TAG, "GET %s: %s (%s)", path, image_decode_name(rc), type);
+        post_result(&res);
+        return;
+    }
+
+    /* The stack's low-water mark as at a page load: the request and the
+     * decode are the task's second deepest path. */
+    ESP_LOGI(TAG, "picture of %s: %ux%u shown at %ux%u, stack low water %u", req->ref,
+             (unsigned)img.source_width, (unsigned)img.source_height, (unsigned)img.width,
+             (unsigned)img.height, (unsigned)uxTaskGetStackHighWaterMark(NULL));
+
+    res.ok          = true;
+    res.payload     = (char *)img.pixels;
+    res.payload_len = (size_t)img.width * img.height * sizeof(uint16_t);
+    res.width       = img.width;
+    res.height      = img.height;
+    post_result(&res);
+}
+
 static void handle_request(const struct ha_request_s *req)
 {
     bool open = ha_ws_is_open(&ws);
@@ -1175,8 +1415,10 @@ static void handle_request(const struct ha_request_s *req)
         break;
 
     case HA_REQ_IMAGE:
+        perform_image(req);
+        break;
+
     default:
-        post_failure(CONNECTOR_REQ_IMAGE, CONNECTOR_GENERATION_ALWAYS, req->slot);
         break;
     }
 }
@@ -1207,6 +1449,9 @@ static void ha_task(void *arg)
             disconnect();
             retry_at = 0;
         }
+
+        if (ha_ws_is_open(&ws))
+            bell_sync();
 
         if (ha_ws_is_open(&ws) == false && now_ms() >= retry_at)
         {
@@ -1365,10 +1610,11 @@ bool connector_command(const char *ref, const char *body)
 
 bool connector_request_image(const char *ref, uint16_t max_w, uint16_t max_h, uint8_t tag)
 {
-    (void)max_w;
-    (void)max_h;
+    char box[16];
 
-    return submit(HA_REQ_IMAGE, ref, NULL, tag, CONNECTOR_GENERATION_ALWAYS, false);
+    snprintf(box, sizeof(box), "%ux%u", (unsigned)max_w, (unsigned)max_h);
+
+    return submit(HA_REQ_IMAGE, ref, box, tag, CONNECTOR_GENERATION_ALWAYS, false);
 }
 
 bool connector_poll(struct connector_result_s *out)
@@ -1387,6 +1633,8 @@ void connector_result_release(struct connector_result_s *res)
 {
     if (res->payload_static && res->payload != NULL)
         work_buf_release(WORK_BUF_HA_RESULT);
+    else if (res->payload_static == false && res->payload_inline == false)
+        free(res->payload); /* a picture nobody took */
 
     res->payload        = NULL;
     res->payload_len    = 0;
@@ -1426,6 +1674,40 @@ bool connector_events_take_reload(void)
 bool connector_events_poll(struct connector_event_s *out)
 {
     return events != NULL && xQueueReceive(events, out, 0) == pdTRUE;
+}
+
+/* ------------------------------------------------------------- the doorbell */
+
+void connector_bell_follow(const char *website, const char *item)
+{
+    /* The UI calls this on every turn; the lock is taken for a change only.
+     * The copy here is the UI task's own. */
+    static char last[HA_ENTITY_LEN];
+
+    (void)website;
+
+    if (config_lock == NULL || strcmp(last, item) == 0)
+        return;
+
+    strlcpy(last, item, sizeof(last));
+
+    xSemaphoreTake(config_lock, portMAX_DELAY);
+    strlcpy(config_copy.bell, item, sizeof(config_copy.bell));
+    xSemaphoreGive(config_lock);
+}
+
+/* Read and clear in one step, as connector_events_take_resync() does. */
+bool connector_bell_take_ring(void)
+{
+    return __atomic_exchange_n(&flag_ring, false, __ATOMIC_ACQ_REL);
+}
+
+bool connector_item_link(char *out, size_t out_size, const char *website, const char *item)
+{
+    /* An entity's link is its id, as on a tile. */
+    (void)website;
+
+    return strlcpy(out, item, out_size) < out_size;
 }
 
 /* --------------------------------------------- the page model's four members */
@@ -1473,6 +1755,7 @@ static void tile_to_item(const struct ha_tile_s *t, const char *root, Item *item
     item->setIconName(t->icon_name);
     item->setLink(t->entity);
     item->setReadOnly(t->read_only);
+    item->setRefreshMs((t->type == type_image) ? ha_picture_refresh_ms(t->entity) : 0);
     item->setNumberPattern(t->pattern);
     item->setMinVal(t->min);
     item->setMaxVal(t->max);

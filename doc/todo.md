@@ -76,8 +76,11 @@
 - [ ] homeassistant: Read only the cards a page shows. The pool holds a
       whole view, so a view of more than about 45 `tile` cards fails on the
       ArduiTouch although the page shows six tiles.
-- [ ] homeassistant: Show a camera's picture, and a doorbell, as the openHAB
-      build does with an Image item.
+- [x] homeassistant: Show a camera's picture, and a doorbell, as the openHAB
+      build does with an Image item. See
+      [Pictures](homeassistant.md#pictures-cameras-and-image-entities) and
+      [Doorbell](homeassistant.md#doorbell).
+- [ ] homeassistant: Test the camera picture and the doorbell on a panel.
 - [ ] homeassistant: Follow the visibility conditions of cards.
 - [x] openhab: Follow sitemap changes as well. `/rest/sitemaps/events` pushes
       formatted labels, colours and visibility, which `/rest/events` does not.

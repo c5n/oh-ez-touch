@@ -76,6 +76,22 @@ size_t ha_ws_encode_header(uint8_t *out, uint8_t opcode, uint64_t length,
  */
 int ha_ws_decode_header(const uint8_t *in, size_t avail, struct ha_ws_header_s *out);
 
+/**
+ * Open a non-blocking TCP connection to `host`:`port`, for the WebSocket and
+ * for the picture requests (ha_http.c). A dotted address needs no lookup.
+ *
+ * @return the socket, or -1 if the lookup or the connect failed or took
+ *   longer than `timeout_ms`
+ */
+int ha_tcp_connect(const char *host, uint16_t port, uint32_t timeout_ms);
+
+/**
+ * select() on `fd` for one direction.
+ *
+ * @return 1 ready, 0 timeout (or a signal), -1 error
+ */
+int ha_tcp_wait(int fd, bool for_write, uint32_t timeout_ms);
+
 /* One connection. All fields are private to ha_ws.c. */
 struct ha_ws_s
 {
