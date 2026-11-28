@@ -51,17 +51,18 @@ const char ota_target_marker[] = OTA_TARGET_MARKER(TARGET_NAME);
 #define OTA_TASK_STACK 32768
 #else
 /* The least of it left unused is published as update/stack_free after every
- * install (doc/mqtt.md); see doc/update.md for the value measured on an
- * ArduiTouch. */
+ * install (doc/mqtt.md). Measured on an ArduiTouch: 3168 bytes unused, with
+ * esp_ota_end()'s image check as the deepest path. */
 #define OTA_TASK_STACK 6144
 #endif
 
 /* What the heap must have before a download starts. The task's stack is one
  * block of OTA_TASK_STACK plus its control block; the HTTP client, lwIP's
- * receive window and the flash writes take some 8 KB more while it runs, and
- * an allocation that fails then fails in LVGL or lwIP, not here. Measured on
- * an ArduiTouch: see update/heap_min in doc/update.md. */
-#define OTA_MIN_FREE_HEAP  24576
+ * receive window and the flash writes take more while it runs, and an
+ * allocation that fails then fails in LVGL or lwIP, not here. Measured on an
+ * ArduiTouch (doc/update.md): the free heap fell by about 20 KB, from 40.7 to
+ * 20.9 KB. 28 KB leaves some 8 KB at the worst moment. */
+#define OTA_MIN_FREE_HEAP  28672
 #define OTA_MIN_FREE_BLOCK 8192
 
 #define OTA_HTTP_TIMEOUT_MS 15000

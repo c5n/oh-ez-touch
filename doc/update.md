@@ -201,8 +201,8 @@ release is announced.
 ### What the panel checks
 
 The panel listens to the announcement of its own target only. It starts the
-download only when its heap has at least 24 KB free with a free block of at
-least 8 KB. The download needs some 14 KB while it runs (see the figures
+download only when its heap has at least 28 KB free with a free block of at
+least 8 KB. The download needs some 20 KB while it runs (see the figures
 below); an allocation that fails half way fails in the display or the
 network, not in the download. Otherwise the install is refused with *too
 little free memory* as the release summary.
@@ -259,7 +259,11 @@ repair a panel. So update one panel per target first, as in
 
 After each install the panel publishes what the download left over:
 `update/stack_free`, `update/heap_min` and `update/block_min`
-(see [MQTT](mqtt.md#the-firmware-update-entity)).
+(see [MQTT](mqtt.md#the-firmware-update-entity)). Measured on an ArduiTouch
+2.4" (Home Assistant build, BLE scan on) on 2026-11-28, 1.83 MB in 41 s:
+3168 bytes of the 6144 byte stack unused, at least 22416 bytes heap free and
+a largest free block of 19456 bytes in the task's samples. `system/heap`
+fell from 40748 bytes before the download to 20884 bytes at its start.
 
 The install command is as unauthenticated as `/update` and the rest of the
 MQTT interface. Anybody who can publish on the broker can announce a release.

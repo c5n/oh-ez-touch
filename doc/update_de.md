@@ -212,9 +212,9 @@ aktualisiert sind. Jedes Bedienfeld lädt sein Image, wenn jemand
 ### Was das Bedienfeld prüft
 
 Das Bedienfeld hört nur auf die Ankündigung seines eigenen Targets. Es
-beginnt den Download nur, wenn sein Heap mindestens 24 KB frei hat, mit einem
+beginnt den Download nur, wenn sein Heap mindestens 28 KB frei hat, mit einem
 freien Block von mindestens 8 KB. Der Download braucht während des Laufs etwa
-14 KB (siehe die Messwerte unten); eine Anforderung, die mittendrin
+20 KB (siehe die Messwerte unten); eine Anforderung, die mittendrin
 scheitert, trifft das Display oder das Netzwerk, nicht den Download. Sonst
 wird die Installation mit *too little free memory* als
 Release-Zusammenfassung abgelehnt.
@@ -275,7 +275,12 @@ Target, wie unter [Ablauf der Aktualisierung](#ablauf-der-aktualisierung).
 
 Nach jeder Installation veröffentlicht das Bedienfeld, was der Download übrig
 ließ: `update/stack_free`, `update/heap_min` und `update/block_min` (siehe
-[MQTT](mqtt_de.md#die-firmware-update-entität)).
+[MQTT](mqtt_de.md#die-firmware-update-entität)). Gemessen auf einem
+ArduiTouch 2,4" (Home-Assistant-Build, BLE-Scan an) am 2026-11-28, 1,83 MB in
+41 s: 3168 Byte des 6144-Byte-Stacks ungenutzt, mindestens 22416 Byte Heap
+frei und ein größter freier Block von 19456 Byte in den Stichproben des Tasks.
+`system/heap` fiel von 40748 Byte vor dem Download auf 20884 Byte zu seinem
+Beginn.
 
 Der Installationsbefehl ist so wenig authentifiziert wie `/update` und der
 Rest der MQTT-Schnittstelle. Wer auf dem Broker veröffentlichen kann, kann ein
