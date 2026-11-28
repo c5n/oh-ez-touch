@@ -274,8 +274,7 @@ Auf dem Bedienfeld wird die Sitemap-Liste vom Host und Port abgerufen, während 
 
 Nur in einem Home-Assistant-Build (siehe
 [Bauen](building_de.md#builds-für-home-assistant)). Dieser Abschnitt ersetzt
-**openHAB-Server** und **Türklingel**. `config.json` speichert ihn unter
-`homeassistant`.
+**openHAB-Server**. `config.json` speichert ihn unter `homeassistant`.
 
 | Einstellung | Standardwert | Beschreibung |
 | --- | --- | --- |
@@ -286,6 +285,11 @@ Nur in einem Home-Assistant-Build (siehe
 
 Wie das Panel ein Dashboard in Kacheln umsetzt, steht unter
 [Home Assistant](homeassistant_de.md).
+
+In einem Home-Assistant-Build hat der Abschnitt **Türklingel** dieselben drei
+Einstellungen mit Entitäts-IDs statt Elementnamen: **Ring entity**, **Camera
+entity** und **Show picture for**. Was klingelt, steht unter
+[Türklingel](homeassistant_de.md#türklingel).
 
 ### Türklingel
 

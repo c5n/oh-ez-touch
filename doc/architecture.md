@@ -102,7 +102,10 @@ openHAB's, because openHAB was the first server.
 
 What only openHAB has is guarded with `CONFIG_OHEZ_CONNECTOR_OPENHAB` where it
 is used: the server scan and the sitemap list in the settings screen and the
-web form, and the doorbell. In a Home Assistant build the server's settings
+web form. The doorbell is behind the connector boundary
+(`connector_bell_follow()`, `connector_bell_take_ring()`,
+`connector_item_link()`); the UI only reads its settings from the active
+connector's section. In a Home Assistant build the server's settings
 section is a section of plain fields, and `config.json` has a
 `homeassistant` section instead of `openhab`.
 
@@ -130,9 +133,18 @@ requests and the task's results travel on queues, as with the openHAB client.
   read from the parsed document, not from the first bytes.
 - **Commands** become `call_service` messages; a state poll is answered from
   the task's copy of the states.
+- **The doorbell** has a `subscribe_entities` of its own for the ring entity,
+  kept for as long as one is set. Its first message is where the bell is,
+  not a ring; `ha_bell_rings()` decides what a change is.
+- **A picture** is the one request that does not go over the WebSocket: a
+  `GET` of `/api/camera_proxy/` or `/api/image_proxy/` with the access token
+  as the bearer token (`ha_http.c`, a new connection per picture). It is
+  decoded while it arrives by `main/openhab/image_decode.c`, which is
+  connector-neutral despite its directory.
 
 `ha_model.cpp` holds what has no socket in it -- view to tiles, state to tile
-type and panel state, command to service call -- and the host tests cover it
+type and panel state, command to service call, picture path, ring -- and the
+host tests cover it
 with real answers of Home Assistant 2026.11.1 (`test/host/fixtures/ha_*.json`).
 
 ## The settings table

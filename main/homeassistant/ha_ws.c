@@ -144,8 +144,7 @@ void ha_ws_close(struct ha_ws_s *ws)
     ha_ws_init(ws);
 }
 
-/* select() for one direction. 1 ready, 0 timeout, -1 error. */
-static int wait_fd(int fd, bool for_write, uint32_t timeout_ms)
+int ha_tcp_wait(int fd, bool for_write, uint32_t timeout_ms)
 {
     fd_set set;
     struct timeval tv;
@@ -180,7 +179,7 @@ static bool send_all(struct ha_ws_s *ws, const void *data, size_t len)
 
         if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
         {
-            if (wait_fd(ws->fd, true, ws->timeout_ms) <= 0)
+            if (ha_tcp_wait(ws->fd, true, ws->timeout_ms) <= 0)
                 return false;
 
             continue;
@@ -217,7 +216,7 @@ static bool fill(struct ha_ws_s *ws, uint32_t timeout_ms)
         if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
             return false;
 
-        if (wait_fd(ws->fd, false, timeout_ms) <= 0)
+        if (ha_tcp_wait(ws->fd, false, timeout_ms) <= 0)
             return false;
     }
 }
@@ -356,7 +355,7 @@ static void base64_encode(const uint8_t *in, size_t len, char *out)
     out[o] = '\0';
 }
 
-static bool open_socket(struct ha_ws_s *ws, const char *host, uint16_t port)
+int ha_tcp_connect(const char *host, uint16_t port, uint32_t timeout_ms)
 {
     struct sockaddr_in addr;
 
@@ -378,41 +377,45 @@ static bool open_socket(struct ha_ws_s *ws, const char *host, uint16_t port)
         if (getaddrinfo(host, NULL, &hints, &res) != 0 || res == NULL)
         {
             ESP_LOGW(TAG, "cannot resolve \"%s\"", host);
-            return false;
+            return -1;
         }
 
         addr.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
         freeaddrinfo(res);
     }
 
-    ws->fd = socket(AF_INET, SOCK_STREAM, 0);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
 
-    if (ws->fd < 0)
-        return false;
+    if (fd < 0)
+        return -1;
 
-    if (fcntl(ws->fd, F_SETFL, fcntl(ws->fd, F_GETFL, 0) | O_NONBLOCK) != 0)
-        return false;
+    if (fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK) != 0)
+        goto fail;
 
     int one = 1;
 
-    setsockopt(ws->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 
-    if (connect(ws->fd, (struct sockaddr *)&addr, sizeof(addr)) != 0)
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0)
     {
         if (errno != EINPROGRESS)
-            return false;
+            goto fail;
 
-        if (wait_fd(ws->fd, true, ws->timeout_ms) <= 0)
-            return false;
+        if (ha_tcp_wait(fd, true, timeout_ms) <= 0)
+            goto fail;
 
         int       err = 0;
         socklen_t err_len = sizeof(err);
 
-        if (getsockopt(ws->fd, SOL_SOCKET, SO_ERROR, &err, &err_len) != 0 || err != 0)
-            return false;
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &err_len) != 0 || err != 0)
+            goto fail;
     }
 
-    return true;
+    return fd;
+
+fail:
+    close(fd);
+    return -1;
 }
 
 bool ha_ws_connect(struct ha_ws_s *ws, const char *host, uint16_t port, const char *path,
@@ -421,7 +424,9 @@ bool ha_ws_connect(struct ha_ws_s *ws, const char *host, uint16_t port, const ch
     ha_ws_close(ws);
     ws->timeout_ms = timeout_ms;
 
-    if (open_socket(ws, host, port) == false)
+    ws->fd = ha_tcp_connect(host, port, timeout_ms);
+
+    if (ws->fd < 0)
     {
         ESP_LOGW(TAG, "cannot connect to %s:%u", host, (unsigned)port);
         ha_ws_close(ws);
@@ -534,7 +539,7 @@ int ha_ws_begin_message(struct ha_ws_s *ws, uint32_t timeout_ms)
         /* The only wait that may run out without an error: nothing arrived. */
         if (ws->rx_pos >= ws->rx_len)
         {
-            int rc = wait_fd(ws->fd, false, timeout_ms);
+            int rc = ha_tcp_wait(ws->fd, false, timeout_ms);
 
             if (rc == 0)
                 return 0;

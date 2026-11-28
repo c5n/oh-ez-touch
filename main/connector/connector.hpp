@@ -156,4 +156,27 @@ bool connector_events_take_reload(void);
 /** Take at most one pushed change. Never blocks. */
 bool connector_events_poll(struct connector_event_s *out);
 
+/* -------------------------------------------------------------- the doorbell */
+
+/**
+ * Follow the doorbell's ring item `item` on the server at `website`
+ * ("http://host:port"), or nothing for an empty one, whatever page is on
+ * screen. For openHAB an item name, for Home Assistant an entity id. Cheap to
+ * call on every loop: an unchanged pair is ignored. UI task only.
+ */
+void connector_bell_follow(const char *website, const char *item);
+
+/** True once after every ring. Never blocks. */
+bool connector_bell_take_ring(void);
+
+/**
+ * Write the link of item `item` -- an Item's link, which Item::stateUrl()
+ * turns into the reference of an image request -- to `out`. For openHAB
+ * "<website>/rest/items/<item>", for Home Assistant the entity id. The
+ * doorbell opens its picture item with it, which is on no page.
+ *
+ * @return false if the link did not fit
+ */
+bool connector_item_link(char *out, size_t out_size, const char *website, const char *item);
+
 #endif /* CONNECTOR_HPP */

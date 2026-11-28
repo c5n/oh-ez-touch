@@ -2,14 +2,16 @@
  * @file connector_openhab.cpp
  *
  * connector/connector.hpp for openHAB: a forwarder to the client task
- * (openhab_client.cpp), the event stream (openhab_events.cpp), the HTTP
- * session (openhab_http.cpp), the settings' sitemap list and server scan
- * (openhab_sitemaps.cpp, openhab_discover.cpp) and the sitemap parser
- * (openhab_connector.cpp). It adds no behaviour of its own: an openHAB build
- * does exactly what it did before the connector boundary existed.
+ * (openhab_client.cpp), the event stream (openhab_events.cpp), the doorbell
+ * (openhab_bell.cpp), the HTTP session (openhab_http.cpp), the settings'
+ * sitemap list and server scan (openhab_sitemaps.cpp, openhab_discover.cpp)
+ * and the sitemap parser (openhab_connector.cpp). It adds no behaviour of its
+ * own: an openHAB build does exactly what it did before the connector
+ * boundary existed.
  */
 #include "connector/connector.hpp"
 
+#include "openhab_bell.hpp"
 #include "openhab_client.hpp"
 #include "openhab_connector.hpp"
 #include "openhab_discover.hpp"
@@ -156,4 +158,21 @@ bool connector_events_take_reload(void)
 bool connector_events_poll(struct connector_event_s *out)
 {
     return openhab_events_poll(out);
+}
+
+void connector_bell_follow(const char *website, const char *item)
+{
+    openhab_bell_follow(website, item);
+}
+
+bool connector_bell_take_ring(void)
+{
+    return openhab_bell_take_ring();
+}
+
+bool connector_item_link(char *out, size_t out_size, const char *website, const char *item)
+{
+    int len = snprintf(out, out_size, "%s/rest/items/%s", website, item);
+
+    return (len > 0 && (size_t)len < out_size);
 }

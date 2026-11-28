@@ -183,9 +183,11 @@ extern const size_t                  config_field_count;
  *
  * The bound is kept because the *panel* still has one that is not a number in
  * a header: a tab of rows has to stay something a finger can scroll through.
- * 64 rows is roughly four screens per tab, and the settings form posts around
- * 30 bytes per row, so it also stays comfortably inside those 4096. */
-#define SETTINGS_MAX_FIELDS 64
+ * 72 rows is roughly four screens per tab, and the settings form posts around
+ * 30 bytes per row, so it also stays comfortably inside those 4096. The Home
+ * Assistant build has 67 rows since the doorbell joined MQTT discovery,
+ * messages and presence; it was 64 before. */
+#define SETTINGS_MAX_FIELDS 72
 
 /* The tab of the section this row belongs to. Rows before the first section --
  * there are none today, and test_config_fields pins that down -- read as

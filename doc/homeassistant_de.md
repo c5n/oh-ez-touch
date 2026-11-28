@@ -77,6 +77,7 @@ Kacheln, bis sechs voll sind:
 | --- | --- |
 | `tile`, `button`, `entity`, `light`, `thermostat`, `media-control`, `picture-entity` und jede andere Karte mit einer `entity` | eine Kachel für die Entität |
 | `entities`, `glance` | eine Kachel pro Zeile, die eine Entität nennt |
+| `picture-glance` | eine Kachel für ihr `camera_image`, benannt nach dem `title` der Karte, danach eine Kachel pro Zeile wie bei `glance` |
 | `vertical-stack`, `horizontal-stack`, `grid` | die enthaltenen Karten, zwei Ebenen tief |
 | eine Karte mit `tap_action: navigate` und ohne Entität | eine Link-Kachel zu dieser Ansicht |
 | `heading`, `markdown` und andere Karten ohne Entität | keine |
@@ -150,6 +151,7 @@ Domäne und Attribute einer Entität bestimmen den Kacheltyp:
 | `select`, `input_select` | Auswahl | `select_option` |
 | `media_player` | Player | `media_play`, `media_pause`, `media_next_track`, `media_previous_track` |
 | `sensor` mit einer Zahl | Zahl mit Einheit, nur lesend | nichts |
+| `camera`, `image` | Bild: Die Kachel zeigt „View“, ein Tippen öffnet das Bild (siehe [Bilder](#bilder-kameras-und-image-entitäten)) | nichts |
 | alles andere (`binary_sensor`, Textsensoren, `person`, `weather`, ...) | Text, nur lesend | nichts |
 
 Eine Rollladen-Kachel zählt wie openHAB: 0 ist offen, 100 ist geschlossen.
@@ -162,6 +164,91 @@ Zustände werden übertragen: Das Panel abonniert die Entitäten der angezeigten
 Seite (`subscribe_entities`) und zeigt eine Änderung, sobald Home Assistant
 sie meldet. Eine Änderung des Dashboards des Panels in Home Assistant lädt die
 Seite neu. Eine Änderung eines anderen Dashboards lädt sie nicht neu.
+
+## Bilder: Kameras und Image-Entitäten
+
+Eine Kachel einer `camera`- oder `image`-Entität funktioniert wie die Kachel
+eines openHAB-Image-Elements (siehe
+[Bild](sitemap_de.md#bild-eine-türklingel-oder-eine-kamera)): Sie zeigt den
+Namen und „View“, und ein Tippen öffnet das Bild so groß, wie der Bildschirm
+es zulässt. Ein Tippen auf das Bild ruft es erneut ab.
+
+Das Panel ruft das Bild über unverschlüsseltes HTTP ab, neben dem WebSocket,
+mit dem Zugriffstoken als Bearer-Token:
+
+| Entität | Anfrage |
+| --- | --- |
+| `camera` | `GET /api/camera_proxy/<entity>?width=<w>&height=<h>` |
+| `image` | `GET /api/image_proxy/<entity>` |
+
+Das Panel decodiert das JPEG, während es ankommt, und verkleinert es auf
+höchstens die halbe Bildschirmgröße (im Querformat etwa 160x92), genauso wie
+in einem openHAB-Build. Ist der größte freie Heap-Block dafür zu klein,
+fragt das Panel ein kleineres Bild an: auf dem ArduiTouch mit BLE und MQTT
+ist die Box 120x69 oder 90x51. Nur Baseline-JPEG wird unterstützt. Ein progressives
+JPEG oder ein PNG zeigt „No picture“, und die serielle Konsole nennt den
+Grund.
+
+- **Kamera**: `width` und `height` lassen Home Assistant das JPEG der Kamera
+  vor dem Senden verkleinern. Home Assistant verwendet seine Skalierungsfaktoren
+  von 7/8 bis 1/8 und hält das Bild mindestens so groß wie die angefragte
+  Größe. Das verkleinerte Bild ist ein neues Baseline-JPEG, auch wenn die
+  Kamera ein progressives sendet. Das progressive JPEG der Demo-Kamera
+  (600x410, 44 KB) kommt als Baseline-JPEG mit 225x154 (11 KB) an. Ein Bild,
+  das kleiner als 8/7 der angefragten Größe ist, wird nicht verkleinert und
+  kommt so an, wie die Kamera es sendet. Eine PNG-Kamera wird nie verkleinert.
+- **Image-Entität**: Home Assistant sendet das Bild so, wie es gespeichert
+  ist. Es muss ein Baseline-JPEG sein.
+
+Ein geöffnetes Kamerabild wird alle 10 Sekunden erneut abgerufen, wie es die
+Bildkarten von Home Assistant selbst tun. Der Zustand einer Image-Entität ist
+die Zeit ihres letzten Bildes; ihr Bild wird deshalb erneut abgerufen, wenn
+sich dieser Zustand ändert.
+
+Während das Panel ein Bild abruft, liest der Connector keine
+WebSocket-Nachricht. Die Nachrichten warten im Socket, bis das Bild fertig
+ist, und ein Klingeln in dieser Zeit erscheint danach. Die Dauer hängt von
+den Pixeln des Bildes ab, nicht von seiner Dateigröße: siehe
+[Ressourcen auf dem Panel](#ressourcen-auf-dem-panel). Geben Sie einer
+Image-Entität ein Bild in Kameragröße, kein Foto mit mehreren Megapixeln.
+
+## Türklingel
+
+Wenn die Klingel-Entität klingelt, wird das Panel aktiviert, spielt einen
+Klingelton ab und zeigt das Bild der Kamera- oder Image-Entität über dem
+aktuellen Bildschirminhalt, wie in einem openHAB-Build (siehe
+[Türklingel](configuration_de.md#türklingel)). Bei einem weiteren Klingeln
+während der Anzeige wird das Bild erneut abgerufen. Eine Berührung hält das
+Bild offen.
+
+| Einstellung | Standardwert | Beschreibung |
+| --- | --- | --- |
+| Ring entity | | Die Entität, die klingelt. Leer schaltet die Türklingel aus. |
+| Camera entity | | Die `camera`- oder `image`-Entität mit dem Bild der Türklingel. |
+| Show picture for | 30 | Sekunden, bis das Bild wieder verschwindet. 0 lässt es offen, bis die Zurück-Leiste getippt wird. |
+
+Auf dem Panel stehen diese Einstellungen im Abschnitt **Home Assistant**
+unter den Feldern des Servers. `config.json` speichert sie als
+`doorbell_ring`, `doorbell_image` und `doorbell_show` im Abschnitt
+`homeassistant`.
+
+Was ein Klingeln ist, hängt von der Domäne der Klingel-Entität ab:
+
+| Domäne | Ein Klingeln ist |
+| --- | --- |
+| `event` (zum Beispiel `event.front_door_ding` mit der Geräteklasse `doorbell`) | jeder neue Zustand. Der Zustand ist die Zeit des letzten Ereignisses. |
+| `button`, `input_button` | jeder neue Zustand. Der Zustand ist die Zeit des letzten Drückens. |
+| `binary_sensor`, `input_boolean`, `switch` und jede andere Domäne | der Wechsel zu `on`. Eine Entität, die `on` bleibt, klingelt einmal. |
+
+Ein Wechsel zu `unavailable` oder `unknown` klingelt nie. Eine
+`event`-Entität, die nach einem Neustart von Home Assistant mit ihrer alten
+Zeit aus `unavailable` zurückkommt, klingelt ebenfalls nicht.
+
+Die Klingel-Entität muss nicht auf dem Dashboard stehen. Das Panel abonniert
+sie mit einem eigenen `subscribe_entities` über die eine WebSocket-Verbindung,
+solange eine Klingel-Entität eingestellt ist. Das braucht keine zweite
+Verbindung und keinen eigenen Puffer. Ein Klingeln, während das Panel keine
+Verbindung zu Home Assistant hat, geht verloren.
 
 ## Icons
 
@@ -179,7 +266,9 @@ das Platzhalter-Icon.
 - Nur unverschlüsseltes HTTP und WebSocket, kein TLS.
 - Sechs Kacheln pro Seite, drei Uhr-Elemente. Karten nach der sechsten Kachel
   werden nicht angezeigt.
-- Kein Bild einer `camera`- oder `image`-Entität und keine Türklingel.
+- Bilder: nur Baseline-JPEG, höchstens die halbe Bildschirmgröße, kein PNG
+  und kein progressives JPEG (das Bild einer Kamera verkleinert Home
+  Assistant, es kommt als Baseline-JPEG an). Kein Live-Stream.
 - Keine bedingten Karten und keine Sichtbarkeitsregeln: Eine Karte wird
   angezeigt, ob ihre Bedingungen erfüllt sind oder nicht.
 - Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und
@@ -230,6 +319,44 @@ mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
 Die Heap-Werte stammen aus `GET /api/status`, abgefragt alle 100 ms. Ein
 Seitenaufbau kostet kurzzeitig etwa 9 KB Heap. Ohne MQTT hat das Panel etwa
 8 KB mehr freien Heap, ohne BLE etwa 20 KB mehr.
+
+Bilder und Türklingel, gemessen auf demselben Panel (diese Änderung vor dem
+Rebase auf `next` mit den Review-Korrekturen;
+Dashboard `ohez-door` des Bench, jedes Bild geöffnet durch ein Klingeln von
+`input_boolean.doorbell`):
+
+| Bild | Kommt an als | Angezeigt mit | Klingeln bis Bild |
+| --- | --- | --- | --- |
+| `camera.demo_camera`, progressives JPEG 600x410 | 150x103 Baseline (von Home Assistant verkleinert) | 50x35 bis 75x51 | 0,2 bis 0,3 s |
+| generische Kamera, JPEG 4000x3000 (1,6 MB) | 500x375 Baseline (von Home Assistant verkleinert) | 84x63 | 0,5 s |
+| Image-Entität, Baseline-JPEG 640x480 (14 KB) | wie gespeichert | 92x69 | 0,4 s |
+| Image-Entität, Baseline-JPEG 1920x1080 (39 KB) | wie gespeichert | 67x38 | 1,5 s |
+| Image-Entität, Baseline-JPEG 4000x3000 (1,6 MB) | wie gespeichert | 91x69 | 20 s |
+| PNG-Kamera, progressive Image-Entität | | „No picture“ | |
+
+| Messung | Wert |
+| --- | --- |
+| Stack low water nach Seitenaufbau und Bildanfragen | 2140 von 6144 Byte frei (eine Bildanfrage geht nicht tiefer als ein Seitenaufbau) |
+| Freier Heap beim Decodieren eines Bildes (niedrigster Messwert) | 11,2 KB, größter Block 7,4 KB |
+| Freier Heap in Ruhe nach den Tests | 36,7 bis 40,0 KB, größter Block 32,8 bis 36,9 KB |
+| Klingeln während eines Seitenaufbaus, Seitenaufbau während eines Klingelns | beides erledigt; das Ereignis des Klingelns wird während des Seitenaufbaus gelesen |
+| `event`, `input_boolean` als Klingel-Entität | klingelt |
+
+Wiederholt nach dem Rebase auf `next` (23e865d; MQTT-Discovery aus,
+sonst dieselbe Konfiguration):
+
+| Messung | Wert |
+| --- | --- |
+| `event`, `input_boolean`, `input_button` als Klingel-Entität | klingelt; nach einem Wechsel folgt das Panel der neuen Entität |
+| Image-Entität, Baseline-JPEG 640x480, durch Klingeln | angezeigt in 64x48, Klingeln bis Bild 0,35 s |
+| Freier Heap beim Decodieren eines Bildes (niedrigster Messwert) | 20,2 KB, größter Block 15,9 KB |
+| Freier Heap in Ruhe | 38,5 bis 40,0 KB, größter Block 28,7 bis 32,8 KB |
+| Klingeln während eines Dashboard-Wechsels | beides erledigt |
+| Dashboard `ohez-deep` (eine Karte 11 Ebenen tief) | wird mit 4 Kacheln geladen, ein Wert ausgelassen |
+| Stack low water nach allen obigen Schritten | 1948 von 6144 Byte frei (nach der Ansicht `ohez-deep`) |
+
+Die Größe eines Bildes richtet sich nach dem größten Heap-Block. Mit dem
+kleineren größten Block ist das Bild kleiner als beim ersten Durchlauf.
 
 Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
 Home-Assistant-Build noch nicht auf einem Panel ausgeführt.

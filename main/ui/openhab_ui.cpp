@@ -6,7 +6,6 @@
 #include "icons/icon_set.hpp"
 #include "connector/connector.hpp"
 #if CONFIG_OHEZ_CONNECTOR_OPENHAB
-#include "openhab/openhab_bell.hpp"
 #include "openhab/openhab_sitemaps.hpp"
 #endif
 #include "ui_messagebox.hpp"
@@ -2392,6 +2391,29 @@ static bool slot_is_polled(size_t i)
             && (item->hasLink() == true));
 }
 
+/* Whether a pushed state change of its item lands on slot `i`: a polled slot,
+ * and in a Home Assistant build an image tile too. An image's state is never
+ * polled, but an image entity's state is the time of its last picture, and
+ * its change is what fetches an open picture again (apply_item_state()
+ * refreshes the item screen). In an openHAB build the Image widget's sitemap
+ * event refreshes the picture, and an item event, whose state is the picture
+ * cut short, is not applied. */
+static bool slot_takes_events(size_t i)
+{
+    if (slot_is_polled(i) == true)
+        return true;
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    Item *item = widget_context[i].item;
+
+    return (   item != NULL
+            && item->getType() == ItemType::type_image
+            && item->hasLink() == true);
+#else
+    return false;
+#endif
+}
+
 /* Tell the event stream which items are on screen: the polled ones, exactly.
  * connector_events_subscribe() ignores a set it already has. */
 static void events_subscribe_if_due(void)
@@ -2552,7 +2574,7 @@ static void events_apply_one(void)
     {
         char name[CONNECTOR_EVENT_NAME_LEN];
 
-        if (   slot_is_polled(i) == false
+        if (   slot_takes_events(i) == false
             || widget_context[i].item->name(name, sizeof(name)) == false
             || strcmp(name, ev.item.name) != 0)
             continue;
@@ -2670,10 +2692,10 @@ static void results_apply_one(void)
     connector_result_release(&res);
 }
 
-#if CONFIG_OHEZ_CONNECTOR_OPENHAB
 /* The doorbell: follow the ring item, and when it rings show the picture item
- * from whatever is on screen. openHAB only, so far: the ring is an openHAB
- * item followed on an event stream of its own (openhab/openhab_bell.cpp).
+ * from whatever is on screen. The connector follows the ring: openHAB on an
+ * event stream of its own (openhab/openhab_bell.cpp), Home Assistant on a
+ * subscription of its own over the one WebSocket.
  *
  * Not opened in the same turn as the ring when the clock screen is up. Waking
  * the backlight is what takes the clock down -- ui_clock_loop() does it on its
@@ -2681,18 +2703,24 @@ static void results_apply_one(void)
  * picture waits for that, for a moment at most. */
 #define DOORBELL_CLOCK_WAIT_MS 2000
 
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+#define DOORBELL_CONFIG (current_config->item.homeassistant)
+#else
+#define DOORBELL_CONFIG (current_config->item.openhab)
+#endif
+
 static void doorbell_loop(void)
 {
     static bool pending;
     static uint64_t pending_since;
 
-    const char *ring = current_config->item.openhab.doorbell_ring;
-    const char *image = current_config->item.openhab.doorbell_image;
+    const char *ring = DOORBELL_CONFIG.doorbell_ring;
+    const char *image = DOORBELL_CONFIG.doorbell_image;
     bool enabled = (ring[0] != '\0' && image[0] != '\0');
 
-    openhab_bell_follow(enabled ? current_website : "", enabled ? ring : "");
+    connector_bell_follow(enabled ? current_website : "", enabled ? ring : "");
 
-    if (openhab_bell_take_ring() == true && enabled == true)
+    if (connector_bell_take_ring() == true && enabled == true)
     {
         pending = true;
         pending_since = port_millis();
@@ -2710,10 +2738,8 @@ static void doorbell_loop(void)
 
     pending = false;
 
-    item_image_popup(current_website, image, "Doorbell",
-                     current_config->item.openhab.doorbell_show * 1000u);
+    item_image_popup(current_website, image, "Doorbell", DOORBELL_CONFIG.doorbell_show * 1000u);
 }
-#endif /* CONFIG_OHEZ_CONNECTOR_OPENHAB */
 
 void openhab_ui_loop(void)
 {
@@ -2728,9 +2754,7 @@ void openhab_ui_loop(void)
     results_apply_one();
     events_apply_one();
     events_subscribe_if_due();
-#if CONFIG_OHEZ_CONNECTOR_OPENHAB
     doorbell_loop();
-#endif
     page_submit_if_due();
     page_timeout_check();
 

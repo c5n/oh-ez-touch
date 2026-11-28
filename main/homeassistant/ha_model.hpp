@@ -46,6 +46,10 @@
  * below it, with the prefix "ha:". */
 #define HA_REF_LEN 72
 
+/* How often an open camera picture is fetched again. Home Assistant's own
+ * picture cards fetch a camera's still every ten seconds. */
+#define HA_CAMERA_REFRESH_MS 10000
+
 enum ha_tile_kind_e
 {
     HA_TILE_ENTITY, /* one entity                         */
@@ -197,5 +201,44 @@ size_t ha_command_message(const struct ha_entity_s *e, const char *command, uint
 
 /** The name in the panel's icon set for a common "mdi:..." icon, or NULL. */
 const char *ha_icon_from_mdi(const char *mdi);
+
+/* --------------------------------------------------------------- pictures */
+
+/**
+ * How often the picture of `entity` is fetched again while it is open: every
+ * HA_CAMERA_REFRESH_MS for a camera, whose state does not change with its
+ * picture; 0 for everything else. An image entity's state is the time of its
+ * picture, and a change of it fetches the picture again.
+ *
+ * A function and not a field of ha_tile_s: a field would cost every tile of
+ * a page, and the page's size is taken from the JSON pool.
+ */
+uint32_t ha_picture_refresh_ms(const char *entity);
+
+/**
+ * The path of the picture of `entity`: /api/camera_proxy/<camera> with the
+ * size it is to be scaled to, or /api/image_proxy/<image>.
+ *
+ * @return false for an entity of another domain, an id with characters an
+ *   entity id does not have, or a path that did not fit
+ */
+bool ha_image_path(const char *entity, uint16_t max_w, uint16_t max_h, char *out,
+                   size_t out_size);
+
+/* ---------------------------------------------------------------- the bell */
+
+/**
+ * Whether the change of the ring entity `entity` from `old_state` to
+ * `new_state` is a ring.
+ *
+ * - `event`, `button`, `input_button`: the state is the time of the last
+ *   event or press, so every new time rings.
+ * - Every other domain (`binary_sensor`, `input_boolean`, `switch`): the
+ *   change to "on" rings.
+ *
+ * A change to "unavailable" or "unknown" never rings, nor does the return
+ * from "unavailable" of a time-stamped entity.
+ */
+bool ha_bell_rings(const char *entity, const char *old_state, const char *new_state);
 
 #endif /* HA_MODEL_HPP */

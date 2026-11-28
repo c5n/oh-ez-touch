@@ -101,8 +101,11 @@ Die Namen stammen von openHAB, weil openHAB der erste Server war.
 
 Was nur openHAB hat, ist an der Stelle der Verwendung mit
 `CONFIG_OHEZ_CONNECTOR_OPENHAB` geschützt: die Serversuche und die
-Sitemap-Liste im Einstellungsbildschirm und im Webformular sowie die
-Türklingel. In einem Home-Assistant-Build besteht der Einstellungsabschnitt
+Sitemap-Liste im Einstellungsbildschirm und im Webformular. Die Türklingel
+liegt hinter der Connector-Grenze (`connector_bell_follow()`,
+`connector_bell_take_ring()`, `connector_item_link()`); die UI liest nur ihre
+Einstellungen aus dem Abschnitt des aktiven Connectors. In einem
+Home-Assistant-Build besteht der Einstellungsabschnitt
 des Servers aus einfachen Feldern, und `config.json` hat einen Abschnitt
 `homeassistant` statt `openhab`.
 
@@ -133,9 +136,19 @@ RFC-6455-Client über nicht blockierende Sockets, aus dem Grund, den
   Dokument gelesen, nicht aus den ersten Bytes.
 - **Befehle** werden zu `call_service`-Nachrichten; eine Statusabfrage
   beantwortet der Task aus seiner Kopie der Zustände.
+- **Die Türklingel** hat ein eigenes `subscribe_entities` für die
+  Klingel-Entität, solange eine eingestellt ist. Seine erste Nachricht sagt,
+  wo die Klingel steht, und ist kein Klingeln; `ha_bell_rings()` entscheidet,
+  was eine Änderung ist.
+- **Ein Bild** ist die eine Anfrage, die nicht über den WebSocket läuft: ein
+  `GET` von `/api/camera_proxy/` oder `/api/image_proxy/` mit dem
+  Zugriffstoken als Bearer-Token (`ha_http.c`, eine neue Verbindung pro
+  Bild). `main/openhab/image_decode.c` decodiert es, während es ankommt; die
+  Datei ist trotz ihres Verzeichnisses vom Connector unabhängig.
 
 `ha_model.cpp` enthält, was keinen Socket braucht – Ansicht zu Kacheln, Zustand
-zu Kacheltyp und Panel-Zustand, Befehl zu Service-Aufruf –, und die Host-Tests
+zu Kacheltyp und Panel-Zustand, Befehl zu Service-Aufruf, Bildpfad,
+Klingeln –, und die Host-Tests
 decken es mit echten Antworten von Home Assistant 2026.11.1 ab
 (`test/host/fixtures/ha_*.json`).
 

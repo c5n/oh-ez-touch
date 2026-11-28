@@ -213,6 +213,15 @@ public:
             char token[256];
             /* The dashboard's url_path, "" for the default dashboard. */
             char dashboard[32];
+            /* The doorbell, as in the openhab section: when the ring entity
+             * rings (see ha_bell_rings() in homeassistant/ha_model.hpp), the
+             * picture of the camera or image entity doorbell_image is shown
+             * from whatever page is up, for doorbell_show seconds. Either id
+             * empty turns it off. Entity ids, so letters, digits, '_' and
+             * one '.'. */
+            char doorbell_ring[64];
+            char doorbell_image[64];
+            unsigned int doorbell_show;
         } homeassistant;
 #else
         struct

@@ -165,8 +165,11 @@ set(OHEZ_APP_SRCS
 if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
     set(OHEZ_CONNECTOR_SRCS
         "homeassistant/connector_ha.cpp"
+        "homeassistant/ha_http.c"
         "homeassistant/ha_model.cpp"
         "homeassistant/ha_ws.c"
+        # Pure (TJpgDec and libc), and openHAB's only by its directory.
+        "openhab/image_decode.c"
 
         "mqtt/ha_discovery.cpp"
         "mqtt/ha_notify.cpp"

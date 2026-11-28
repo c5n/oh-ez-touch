@@ -180,6 +180,17 @@ const struct config_field_s config_fields[] = {
     TXT("ha_dashboard", "Dashboard (empty: default)", homeassistant.dashboard,
         "homeassistant", "dashboard", "", SETTINGS_F_HOSTCHARS),
 
+    SEC("Doorbell", SETTINGS_TAB_OPENHAB),
+    /* The same three rows and field ids as the openHAB build's, with entity
+     * ids for item names. Live: the connector follows a changed ring entity
+     * on its next turn, and the ids are read again on every ring. */
+    TXT("bell_ring", "Ring entity (empty: off)", homeassistant.doorbell_ring,
+        "homeassistant", "doorbell_ring", "", SETTINGS_F_HOSTCHARS),
+    TXT("bell_image", "Camera entity", homeassistant.doorbell_image, "homeassistant",
+        "doorbell_image", "", SETTINGS_F_HOSTCHARS),
+    UINT("bell_show", "Show picture for", "s", homeassistant.doorbell_show, "homeassistant",
+         "doorbell_show", 30, 0, 600),
+
 #else
     SEC("OpenHAB Server", SETTINGS_TAB_OPENHAB),
     /* The two an mDNS scan fills in. SETTINGS_FIELD_HOST and _PORT are how

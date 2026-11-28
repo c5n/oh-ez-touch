@@ -439,8 +439,7 @@ is: pick a server, **Save**, then pick a sitemap from the reloaded page.
 
 Only in a Home Assistant build (see
 [Building](building.md#home-assistant-builds)). This section replaces
-**openHAB Server** and **Doorbell**. `config.json` stores it under
-`homeassistant`.
+**openHAB Server**. `config.json` stores it under `homeassistant`.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -451,6 +450,11 @@ Only in a Home Assistant build (see
 
 How the panel turns a dashboard into tiles is in
 [Home Assistant](homeassistant.md).
+
+In a Home Assistant build, the **Doorbell** section has the same three
+settings with entity ids instead of item names: **Ring entity**, **Camera
+entity** and **Show picture for**. See
+[Doorbell](homeassistant.md#doorbell) for what rings.
 
 ### Doorbell
 

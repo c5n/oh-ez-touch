@@ -72,6 +72,7 @@ are full:
 | --- | --- |
 | `tile`, `button`, `entity`, `light`, `thermostat`, `media-control`, `picture-entity` and every other card with an `entity` | one tile for the entity |
 | `entities`, `glance` | one tile per row that names an entity |
+| `picture-glance` | one tile for its `camera_image`, named by the card's `title`, then one tile per row as for `glance` |
 | `vertical-stack`, `horizontal-stack`, `grid` | the cards inside it, two levels deep |
 | a card with `tap_action: navigate` and no entity | a link tile to that view |
 | `heading`, `markdown` and other cards without an entity | none |
@@ -144,6 +145,7 @@ The entity's domain and attributes decide the tile type:
 | `select`, `input_select` | selection | `select_option` |
 | `media_player` | player | `media_play`, `media_pause`, `media_next_track`, `media_previous_track` |
 | `sensor` with a number | number with the unit, read only | nothing |
+| `camera`, `image` | picture: the tile shows "View", a tap opens the picture (see [Pictures](#pictures-cameras-and-image-entities)) | nothing |
 | everything else (`binary_sensor`, text sensors, `person`, `weather`, ...) | text, read only | nothing |
 
 A rollershutter tile counts as openHAB does: 0 is open, 100 is closed. Home
@@ -156,6 +158,85 @@ States are pushed: the panel subscribes to the entities of the page on screen
 (`subscribe_entities`) and shows a change when Home Assistant reports it. A
 change of the panel's dashboard in Home Assistant reloads the page. A change
 of another dashboard does not.
+
+## Pictures: cameras and image entities
+
+A tile of a `camera` or an `image` entity works as an openHAB Image item's
+tile does (see [Image](sitemap.md#image-a-doorbell-or-a-camera)): it shows
+the name and "View", and a tap opens the picture as large as the screen
+allows. A tap on the picture fetches it again.
+
+The panel fetches the picture over plain HTTP, next to the WebSocket, with
+the access token as the bearer token:
+
+| Entity | Request |
+| --- | --- |
+| `camera` | `GET /api/camera_proxy/<entity>?width=<w>&height=<h>` |
+| `image` | `GET /api/image_proxy/<entity>` |
+
+The panel decodes the JPEG while it arrives and shrinks it to half the
+screen's size or less (about 160x92 in landscape), the same way as in an
+openHAB build. When the largest free heap block is too small for that, the
+panel asks for a smaller picture: on the ArduiTouch with BLE and MQTT on,
+the box is 120x69 or 90x51. Only baseline JPEG is supported. A progressive JPEG or a PNG
+shows "No picture", and the serial console names the reason.
+
+- **Camera**: `width` and `height` make Home Assistant scale the camera's
+  JPEG down before it sends it. Home Assistant uses its scaling factors from
+  7/8 to 1/8 and keeps the picture at least as large as the requested size.
+  The scaled picture is a new baseline JPEG, also when the camera sends a
+  progressive one. The demo camera's 600x410 progressive JPEG (44 KB)
+  arrives as a 225x154 baseline JPEG (11 KB). A picture that is smaller than
+  8/7 of the requested size is not scaled and arrives as the camera sends
+  it. A PNG camera is never scaled.
+- **Image entity**: Home Assistant sends the picture as it is stored. It must
+  be a baseline JPEG.
+
+An open camera picture is fetched again every 10 seconds, as Home
+Assistant's own picture cards do. An image entity's state is the time of its
+last picture, so its picture is fetched again when that state changes.
+
+While the panel fetches a picture, the connector reads no WebSocket
+message. The messages wait in the socket until the picture is done, and a
+ring that arrives meanwhile is shown after it. The time depends on the
+picture's pixels, not on its file size: see
+[Resources on the panel](#resources-on-the-panel). Give an image entity a
+picture of camera size, not a photograph of several megapixels.
+
+## Doorbell
+
+When the ring entity rings, the panel wakes up, chimes and shows the picture
+of the camera or image entity over whatever is on screen, as in an openHAB
+build (see [Doorbell](configuration.md#doorbell)). A second ring while the
+picture is up fetches the picture again. A touch keeps the picture up.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| Ring entity | | The entity that rings. Empty turns the doorbell off. |
+| Camera entity | | The `camera` or `image` entity with the doorbell's picture. |
+| Show picture for | 30 | Seconds until the picture goes away again. 0 keeps it up until the back bar. |
+
+On the panel these are in the **Home Assistant** section, below the server's
+fields. `config.json` stores them as `doorbell_ring`, `doorbell_image` and
+`doorbell_show` in the `homeassistant` section.
+
+What a ring is depends on the domain of the ring entity:
+
+| Domain | A ring is |
+| --- | --- |
+| `event` (for example `event.front_door_ding` with device class `doorbell`) | every new state. The state is the time of the last event. |
+| `button`, `input_button` | every new state. The state is the time of the last press. |
+| `binary_sensor`, `input_boolean`, `switch` and every other domain | the change to `on`. An entity that stays `on` rings once. |
+
+A change to `unavailable` or `unknown` never rings. An `event` entity that
+comes back from `unavailable` with its old time (after a restart of Home
+Assistant) does not ring either.
+
+The ring entity does not have to be on the dashboard. The panel subscribes to
+it with a `subscribe_entities` of its own, on the one WebSocket connection,
+for as long as a ring entity is set. It needs no second connection and no
+buffer of its own. A ring while the panel has no connection to Home
+Assistant is lost.
 
 ## Icons
 
@@ -172,7 +253,9 @@ set, the tiles show the placeholder icon.
 - Plain HTTP and WebSocket only, no TLS.
 - Six tiles per page, three clock items. Cards past the sixth tile are not
   shown.
-- No picture of a `camera` or `image` entity, and no doorbell.
+- Pictures: baseline JPEG only, at most half the screen's size, no PNG and
+  no progressive JPEG (a camera's picture is scaled by Home Assistant and
+  arrives as baseline JPEG). No live stream.
 - No conditional cards and no visibility rules: a card is shown whether its
   conditions hold or not.
 - Card features (such as a brightness slider inside a `tile` card) and card
@@ -221,6 +304,44 @@ with the demo integration, over WLAN, BLE scan active, MQTT on):
 The heap values come from `GET /api/status` polled every 100 ms. A page
 load costs about 9 KB of heap for a moment. Without MQTT the panel has
 about 8 KB more free heap, without BLE about 20 KB more.
+
+Pictures and the doorbell, measured on the same panel (this change before
+its rebase onto `next` with the review fixes;
+dashboard `ohez-door` of the bench, each picture opened by a ring of
+`input_boolean.doorbell`):
+
+| Picture | Arrives as | Shown at | Ring to picture |
+| --- | --- | --- | --- |
+| `camera.demo_camera`, progressive JPEG 600x410 | 150x103 baseline (scaled by Home Assistant) | 50x35 to 75x51 | 0.2 to 0.3 s |
+| generic camera, JPEG 4000x3000 (1.6 MB) | 500x375 baseline (scaled by Home Assistant) | 84x63 | 0.5 s |
+| image entity, baseline JPEG 640x480 (14 KB) | as stored | 92x69 | 0.4 s |
+| image entity, baseline JPEG 1920x1080 (39 KB) | as stored | 67x38 | 1.5 s |
+| image entity, baseline JPEG 4000x3000 (1.6 MB) | as stored | 91x69 | 20 s |
+| PNG camera, progressive image entity | | "No picture" | |
+
+| Measurement | Value |
+| --- | --- |
+| Stack low water after page loads and picture requests | 2140 bytes free of 6144 (a picture request is not deeper than a page load) |
+| Free heap while a picture is decoded (lowest sample) | 11.2 KB, largest block 7.4 KB |
+| Free heap idle after the tests | 36.7 to 40.0 KB, largest block 32.8 to 36.9 KB |
+| A ring during a page load, a page load during a ring | both done; the ring's event is read during the page load |
+| `event`, `input_boolean` as ring entity | ring |
+
+Repeated after the rebase onto `next` (23e865d; MQTT discovery off,
+else the same configuration):
+
+| Measurement | Value |
+| --- | --- |
+| `event`, `input_boolean`, `input_button` as ring entity | ring; a change of ring entity follows the new one |
+| Image entity, baseline JPEG 640x480, by a ring | shown at 64x48, ring to picture 0.35 s |
+| Free heap while a picture is decoded (lowest sample) | 20.2 KB, largest block 15.9 KB |
+| Free heap idle | 38.5 to 40.0 KB, largest block 28.7 to 32.8 KB |
+| A ring during a dashboard change | both done |
+| Dashboard `ohez-deep` (a card 11 levels deep) | loads with 4 tiles, one value left out |
+| Stack low water after all of the above | 1948 bytes free of 6144 (after the `ohez-deep` view) |
+
+The box of a picture follows the largest heap block, so the smaller
+largest block gives a smaller picture than in the first run.
 
 The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
 not run the Home Assistant build on a panel yet.
