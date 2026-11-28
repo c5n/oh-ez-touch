@@ -12,6 +12,17 @@ idf.py build && ./build/oh-ez-touch-host-test.elf
 
 Die Binärdatei beendet sich mit der Anzahl der Fehler. Sie kann in einem Skript verwendet werden.
 
+Mit AddressSanitizer, in einem eigenen Build-Verzeichnis:
+
+```bash
+cd test/host
+idf.py -B build_asan -DOHEZ_HOST_ASAN=ON --preview set-target linux
+idf.py -B build_asan build
+ASAN_OPTIONS=detect_leaks=0 ./build_asan/oh-ez-touch-host-test.elf
+```
+
+`detect_leaks=0`: Die Config-Tests legen pro Test eine `Config` an und zerstören sie nie; LeakSanitizer meldet deren Mutex.
+
 Jede aus `main/` in die Tests eingebundene Datei berührt weder LVGL noch das Netzwerk. Das ist beabsichtigt. Die Beacon-Parser erhalten rohe Ankündigungsbytes aus der Port-Schicht (`main/port/port_ble.h`), und der Multipart-Scanner ist ein Sink; deshalb können beide auf dem Host getestet werden.
 
 ### Testsuiten

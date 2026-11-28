@@ -34,4 +34,17 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # this app never uses. Trimming to main sidesteps it and configures faster.
 set(COMPONENTS main)
 
+# AddressSanitizer, in a build directory of its own:
+#   idf.py -B build_asan -DOHEZ_HOST_ASAN=ON --preview set-target linux
+#   idf.py -B build_asan build
+#   ASAN_OPTIONS=detect_leaks=0 ./build_asan/oh-ez-touch-host-test.elf
+# A use-after-free in a pool reads memory that is still mapped; a sanitizer
+# reports it where it happens. detect_leaks=0: the config tests never destroy
+# their Config, and LeakSanitizer reports its mutex.
+option(OHEZ_HOST_ASAN "Build the host tests with AddressSanitizer" OFF)
+if(OHEZ_HOST_ASAN)
+    idf_build_set_property(COMPILE_OPTIONS "-fsanitize=address;-fno-omit-frame-pointer" APPEND)
+    idf_build_set_property(LINK_OPTIONS "-fsanitize=address" APPEND)
+endif()
+
 project(oh-ez-touch-host-test)

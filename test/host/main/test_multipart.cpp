@@ -91,8 +91,9 @@ static void test_a_normal_upload(void)
 {
     struct multipart_s mp;
     struct sink_s      sink;
-    const char        *payload = "\xE9\x01\x02\x03 firmware bytes \x00\xFF here";
-    size_t             len = 34;
+    /* An array, so that its size counts the NUL in the middle: 27 bytes. */
+    static const char  payload[] = "\xE9\x01\x02\x03 firmware bytes \x00\xFF here";
+    size_t             len = sizeof(payload) - 1;
 
     run(&mp, &sink, "------------------------abc123", payload, len, true);
 
