@@ -21,11 +21,11 @@ dashboard instead (see [doc/homeassistant.md](doc/homeassistant.md)).
 - Landscape or portrait mounting, in every theme
 - Touchscreen calibration on the panel, with the correction drawn before it is kept
 - Web interface and REST API for configuration
-- MQTT client: status, sensors, remote configuration, sounds
+- MQTT client: status, sensors, remote configuration, sounds, Home Assistant discovery
 - Bluetooth LE beacon scanner (iBeacon, Eddystone)
 - BME280 temperature, humidity and pressure sensor support
 - Relay and LED outputs on supported boards
-- Firmware updates over the air, single device or fleet
+- Firmware updates over the air, single device or fleet, or from Home Assistant
 - Desktop simulator for development without hardware
 
 ## Themes
@@ -97,9 +97,9 @@ enter the server, an access token and the dashboard instead; see
 | [doc/sitemap.md](doc/sitemap.md) | Supported sitemap elements and examples |
 | [doc/openHAB/](doc/openHAB/README.md) | A demo openHAB setup that shows every feature, with pictures |
 | [doc/homeassistant.md](doc/homeassistant.md) | The Home Assistant build: setup, dashboard to tiles, limits |
-| [doc/mqtt.md](doc/mqtt.md) | MQTT topics, remote configuration, sounds, relays and LEDs |
+| [doc/mqtt.md](doc/mqtt.md) | MQTT topics, remote configuration, sounds, relays and LEDs, Home Assistant discovery |
 | [doc/ble.md](doc/ble.md) | Bluetooth LE beacon scanner |
-| [doc/update.md](doc/update.md) | Over-the-air updates, fleet rollout, recovery firmware |
+| [doc/update.md](doc/update.md) | Over-the-air updates, fleet rollout, updates from Home Assistant, recovery firmware |
 | [doc/simulator.md](doc/simulator.md) | The desktop simulator |
 | [doc/devmgr.md](doc/devmgr.md) | The web-based fleet manager |
 | [doc/mqttviz.md](doc/mqttviz.md) | The MQTT visualizer: mesh, topology, and the house in 3D from SweetHome3D |
