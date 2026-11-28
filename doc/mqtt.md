@@ -9,6 +9,8 @@ The client publishes what the panel knows about itself. It subscribes to:
 - and, with Home Assistant discovery on, the firmware update's install
   command and release announcement. See
   [Home Assistant discovery](#home-assistant-discovery).
+- In a Home Assistant build, the message for the screen, its clear command
+  and the display wake. See [Messages and presence](notify-presence.md).
 
 MQTT is off by default. The settings are on the `MQTT` page of the settings
 screen and in the web interface.
@@ -57,6 +59,10 @@ second new panel does not publish over the first.
 | `relay/<n>` | on change, and on connect | `ON` or `OFF`. Only on a board with relays. |
 | `led/<name>` | on change, and on connect | `0` to `100`. Only on a board with LEDs. |
 | `ble/...` | on discovery, and every window | One group of topics per BLE advertiser in range. See [Bluetooth LE beacons](ble.md). Needs **Scan for BLE beacons** turned on. |
+| `sensor/light` | every interval | Raw ADC value of the light sensor, 0 to 4095. Cheap Yellow Display only, Home Assistant build only. See [Messages and presence](notify-presence.md#light-sensor). |
+| `ble/near` | every window | `ON` while a beacon of **Presence beacons** is near. Home Assistant build only. See [Known BLE beacons](notify-presence.md#known-ble-beacons). |
+| `message/shown` | on change, and on connect | `ON` while a message from Home Assistant is on the screen. Home Assistant build only. |
+| `message/event` | when a message is closed on the panel | `{"event_type":"dismissed","id":"..."}`, never retained. Home Assistant build only. |
 | `update/state` | on connect, on change, during an install | The state of the firmware update entity, JSON. Needs **Publish discovery and updates** turned on. See [Home Assistant discovery](#home-assistant-discovery). |
 
 Everything is published at QoS 0. Everything is retained unless **Retain
@@ -284,6 +290,11 @@ other than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
 | LED `<name>` | `light`, brightness 0 to 100 | `led/<name>`, `led/<name>/set` | per LED |
 | Door chime | `button` | `sound/set`, payload `door_chime` | the board has a buzzer |
 | Sound | `notify` | `sound/set`, the message is the sound's name | the board has a buzzer |
+| Message, Clear messages, Message shown, Message closed | `notify`, `button`, `binary_sensor`, `event` | `message/...` | always. See [Messages and presence](notify-presence.md). |
+| Activity | `binary_sensor`, occupancy | `ui/activity` | always |
+| Wake display | `button` | `display/wake` | always |
+| Beacon near | `binary_sensor`, presence | `ble/near` | **Scan for BLE beacons** is on and **Presence beacons** is not empty |
+| Light sensor | `sensor` (diagnostic) | `sensor/light` | the board has a light sensor (CYD) |
 | Firmware | `update` | `update/state`, `update/install` | always |
 
 The BLE count is one entity, not one per beacon. A beacon that passes by

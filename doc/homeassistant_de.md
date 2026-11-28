@@ -44,6 +44,11 @@ Relais, LEDs, dem Beeper und einer Firmware-Update-Entität, wenn MQTT an ist
 und die MQTT-Integration von Home Assistant denselben Broker verwendet. Siehe
 [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery).
 
+Home Assistant kann außerdem Nachrichten auf dem Panel anzeigen, seine
+Anzeige wecken und lesen, was das Panel erfasst: eine Berührung, einen
+bekannten BLE-Beacon in der Nähe, die Helligkeit auf dem Cheap Yellow
+Display. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md).
+
 ### Ein Panel von openHAB auf Home Assistant umstellen oder zurück
 
 Ein Panel speichert seine Einstellungen in `config.json`. Ein

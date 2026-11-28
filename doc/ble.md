@@ -130,6 +130,13 @@ the radio holds the most heap, and somebody touching the panel has already
 answered the question the scanner exists for. What a shortened window heard
 is averaged and published like any other.
 
+## Presence of known beacons
+
+In a Home Assistant build, the setting **Presence beacons** turns the scanner
+into a presence sensor: `ble/near` is `ON` while a listed beacon is near, and
+it can wake the display. See
+[Known BLE beacons](notify-presence.md#known-ble-beacons).
+
 ## Testing without hardware
 
 The simulator can serve the compiled-in advertisement fixtures — an iBeacon,

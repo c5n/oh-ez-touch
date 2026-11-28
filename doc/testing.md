@@ -152,7 +152,21 @@ sink, so both can be tested on the host.
   the first chunk, and one target's marker
   is not found in another's (`ArduiTouch` against `ArduiTouch-HA`). An image
   head for another chip, another project or no application description is
-  refused.
+  refused. The event, presence and clear configs carry their type list,
+  device class and payload.
+- **test_ha_notify**: messages from Home Assistant and the beacon presence,
+  in `main/mqtt/ha_notify.cpp` and `main/ble/ble_presence.c`. Plain text and
+  JSON payloads with every member and its other spellings; priorities,
+  durations and clears; broken JSON, JSON without a text and JSON nested too
+  deep are refused. Every field is cut at its limit and at a UTF-8 character
+  boundary, invalid UTF-8 bytes and control characters are replaced, and
+  every prefix and every single-byte change of a valid payload parses
+  without an overrun. The queue orders by priority and age, replaces by id,
+  never holds more than three messages under a storm of a hundred, drops a
+  new message of a lower priority than all queued ones, and expires
+  messages on time. A beacon list matches an address with or without
+  colons, an identity and an identity prefix up to a field; the near state
+  holds for its time and then ends.
 
 ## The visualizer's converter
 
