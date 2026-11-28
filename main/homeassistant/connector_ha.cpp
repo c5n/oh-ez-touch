@@ -217,6 +217,7 @@ class HaArena : public ArduinoJson::Allocator
         base = (uint8_t *)mem;
         cap  = size;
         used = 0;
+        high = 0;
         last = NULL;
         last_size = 0;
     }
@@ -231,6 +232,7 @@ class HaArena : public ArduinoJson::Allocator
         last = base + used;
         last_size = size;
         used += size;
+        note_high();
 
         return last;
     }
@@ -258,6 +260,7 @@ class HaArena : public ArduinoJson::Allocator
 
             used = start + size;
             last_size = size;
+            note_high();
 
             return ptr;
         }
@@ -273,12 +276,29 @@ class HaArena : public ArduinoJson::Allocator
         return fresh;
     }
 
-    size_t peak() const { return used; }
+    /* The most the pool held since begin(). */
+    size_t peak() const { return high; }
+
+    /* The most any pool held since reset_max(), across begin() calls: a page
+     * load parses each view and the states into a fresh pool, and its log
+     * line reports how close the largest of them came to the pool's size. */
+    void   reset_max() { max_high = 0; }
+    size_t max_peak() const { return max_high; }
 
   private:
+    void note_high()
+    {
+        if (used > high)
+            high = used;
+        if (high > max_high)
+            max_high = high;
+    }
+
     uint8_t *base = NULL;
     size_t   cap = 0;
     size_t   used = 0;
+    size_t   high = 0;
+    size_t   max_high = 0;
     uint8_t *last = NULL;
     size_t   last_size = 0;
 };
@@ -1061,6 +1081,7 @@ static void load_page(const struct ha_request_s *req)
 
     memset(page, 0, sizeof(*page));
     strlcpy(page->ref, req->ref, sizeof(page->ref));
+    arena.reset_max();
 
     uint8_t *pool = (uint8_t *)page + ((sizeof(*page) + 7u) & ~(size_t)7u);
     size_t   pool_size = work_buf_size() - (size_t)(pool - (uint8_t *)page);
@@ -1150,21 +1171,18 @@ done:
     res.payload_len    = sizeof(*page);
     res.payload_static = true;
 
+    /* One line per page load, for the bench and for a report from the field.
+     * A page load is the deepest the task's stack goes (ArduinoJson over the
+     * nested cards), so its low-water mark says whether HA_TASK_STACK_SIZE has
+     * to grow. The pool peak is the largest of the view and state documents
+     * against the part of the work buffer the page leaves free: the margin a
+     * bigger view has. Logged before the handover, while `page` is still ours. */
+    ESP_LOGI(TAG, "page \"%s\": %u tiles, stack low water %u, pool peak %u of %u", page->ref,
+             (unsigned)page->tile_count, (unsigned)uxTaskGetStackHighWaterMark(NULL),
+             (unsigned)arena.max_peak(), (unsigned)pool_size);
+
     work_buf_handover(WORK_BUF_HA_READ, WORK_BUF_HA_RESULT);
     post_result(&res);
-
-    /* A page load is the deepest the task's stack goes (ArduinoJson over the
-     * nested cards). Logged at each new low, so a bench run says whether
-     * HA_TASK_STACK_SIZE has to grow. */
-    static UBaseType_t stack_low = (UBaseType_t)-1;
-    UBaseType_t        stack_now = uxTaskGetStackHighWaterMark(NULL);
-
-    if (stack_now < stack_low)
-    {
-        stack_low = stack_now;
-        ESP_LOGI(TAG, "page \"%s\": %u tiles, stack low water %u", page->ref,
-                 (unsigned)page->tile_count, (unsigned)stack_now);
-    }
 }
 
 /* ------------------------------------------------------------ the requests */
