@@ -4,8 +4,11 @@ The client publishes what the panel knows about itself. It subscribes to:
 
 - one wildcard through which every setting can be written,
 - one topic that plays a sound,
-- and — on a board that has them — the topics that drive the relays and the
-  LEDs.
+- on a board that has them, the topics that drive the relays and the
+  LEDs,
+- and, with Home Assistant discovery on, the firmware update's install
+  command and release announcement. See
+  [Home Assistant discovery](#home-assistant-discovery).
 
 MQTT is off by default. The settings are on the `MQTT` page of the settings
 screen and in the web interface.
@@ -54,6 +57,7 @@ second new panel does not publish over the first.
 | `relay/<n>` | on change, and on connect | `ON` or `OFF`. Only on a board with relays. |
 | `led/<name>` | on change, and on connect | `0` to `100`. Only on a board with LEDs. |
 | `ble/...` | on discovery, and every window | One group of topics per BLE advertiser in range. See [Bluetooth LE beacons](ble.md). Needs **Scan for BLE beacons** turned on. |
+| `update/state` | on connect, on change, during an install | The state of the firmware update entity, JSON. Needs **Publish discovery and updates** turned on. See [Home Assistant discovery](#home-assistant-discovery). |
 
 Everything is published at QoS 0. Everything is retained unless **Retain
 published values** is turned off. Every topic carries the current value of
@@ -242,3 +246,118 @@ other. That is why there is no built-in widget for the local relay.
 The simulator has neither relays nor LEDs by default. `OHEZ_OUTPUTS=1` gives
 it three relays and a three-channel mood light that exist only as log lines.
 See [Simulator](simulator.md#environment-overrides).
+
+## Home Assistant discovery
+
+With **Publish discovery and updates** on, the panel publishes a Home
+Assistant [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery)
+config for each thing it has. Home Assistant then shows the panel as a
+device with its entities. No YAML is necessary.
+
+Discovery and the update entity exist in a Home Assistant build only, and the
+setting is on by default there. An openHAB build compiles neither the setting
+nor the code: nothing, not the web form and not `config/mqtt_ha/set`, can
+switch it on there, and it costs an openHAB panel no memory. MQTT itself
+stays off until it is turned on.
+
+### The configs
+
+Each config goes to
+`<discovery prefix>/<component>/<node>/<object>/config`, retained, whatever
+**Retain published values** says. A config that is not retained is lost when
+Home Assistant restarts. `<node>` is `oheztouch_` and the twelve hex digits
+of the panel's MAC, for example `oheztouch_246f28a1b2c3`. It is also the
+device's identifier and the start of every `unique_id`. A new hostname
+therefore keeps every entity, with its name, area and history: the configs
+stay on their topics and only the topics inside them change. Where the
+panel cannot read its MAC, `<node>` is the hostname, with every character
+other than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
+
+| Entity | Component | Topics | Present when |
+| --- | --- | --- | --- |
+| Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **Use BME280 sensor** is on |
+| BLE devices | `sensor` | `ble/count` | **Scan for BLE beacons** is on |
+| Wi-Fi signal | `sensor` (diagnostic) | `system/rssi` | the panel has a radio |
+| Free heap | `sensor` (diagnostic) | `system/heap` | always |
+| Uptime | `sensor` (diagnostic) | `system/uptime` | always |
+| Relay `<n>` | `switch` | `relay/<n>`, `relay/<n>/set` | per relay |
+| LED `<name>` | `light`, brightness 0 to 100 | `led/<name>`, `led/<name>/set` | per LED |
+| Door chime | `button` | `sound/set`, payload `door_chime` | the board has a buzzer |
+| Sound | `notify` | `sound/set`, the message is the sound's name | the board has a buzzer |
+| Firmware | `update` | `update/state`, `update/install` | always |
+
+The BLE count is one entity, not one per beacon. A beacon that passes by
+would otherwise leave an entity behind for good. The per-beacon topics are
+there for whoever wants one.
+
+Every entity names `status` as its availability topic. The panel's last will
+makes all of them unavailable when it drops off. The device block carries
+the hostname, the target as the model, the firmware version and the web
+interface as the configuration URL.
+
+The panel publishes the configs on every connect. After a save of the
+settings it publishes them only if something in them changed. An entity the
+panel does not have now gets an empty config:
+that is how Home Assistant is told to remove it. Turning **Use BME280 sensor**
+off removes the three sensor entities. When Home Assistant publishes `online`
+on `<discovery prefix>/status`, which it does when it starts, the panel
+publishes its configs and its state again.
+
+Turning the setting off removes all configs and clears `update/state`. So
+does a new discovery prefix, before the panel publishes under the new one.
+Any other change keeps them. Removing a config removes the entity in Home
+Assistant, and with it its name, area and history settings.
+
+The panel removes the configs only while it is connected. Turned off while
+the broker is unreachable, or with MQTT already off, the configs stay on the
+broker and the entities stay in Home Assistant as unavailable. The same is
+true for the old broker when the panel moves to another one. Delete such a
+device in Home Assistant, or clear its retained configs on the broker.
+
+### The firmware update entity
+
+The `update` entity shows the installed firmware and, when a release step has
+announced a newer one, offers it. **Install** in Home Assistant makes the
+panel download the image and install it. The panel restarts with the new
+firmware, and the entity shows the new version.
+
+| Topic | Direction | Value |
+| --- | --- | --- |
+| `<base topic>/release/<target>/latest` | in | The release announcement, retained JSON. One per target, for all panels of that target. |
+| `update/state` | out | `installed_version`, `latest_version`, `title`, `release_summary`, `in_progress` and `update_percentage` |
+| `update/install` | in | `install`, from Home Assistant's install button |
+| `update/stack_free`, `update/heap_min`, `update/block_min` | out | After each install: the least stack the download task left unused, the least free heap and the smallest largest free block during the download, in bytes. Diagnostics, no entities. |
+
+`<target>` is the name the firmware reports in `system/target`, e.g.
+`ArduiTouch-HA`. A panel subscribes to its own target's announcement only.
+The announcement is published by `tools/release_announce.py` or by
+`tools/build_release.py --announce`:
+
+```json
+{"version": "0.97", "git": "<commit>", "target": "ArduiTouch-HA",
+ "url": "http://host:8000/oh-ez-touch-0.97-arduitouch_ha.bin",
+ "sha256": "<64 hex digits>", "size": 1234567}
+```
+
+A version is shown as the release number and the commit: `0.96 (23e865d)`.
+The release number is not changed for every build, and two images of 0.96
+from different commits are different firmware. The panel decides whether
+the announced release is newer, not Home Assistant:
+
+- A higher release number is newer.
+- A lower release number is never offered.
+- The same release number from another commit is newer. A release replaces a
+  development build of the same number. That is also true for an older
+  commit: within one release number, the announcement decides.
+- A commit in the announcement shorter than seven hex digits is ignored, and
+  the release number alone decides.
+
+`update_percentage` follows the download in steps of 5 %. A failure ends the
+install with `in_progress` false. Its reason is shown as the release summary,
+for example *The last install failed: SHA-256 differs from the
+announcement*. The panel keeps running the old firmware.
+
+The install command is an event: a retained `update/install` is ignored, as a
+retained `sound/set` is. See [Updates from Home Assistant](update.md#updates-from-home-assistant)
+for the checks an image must pass and how to announce a release.
+

@@ -18,9 +18,12 @@
  * allocated from the real file size, not from this.
  *
  * The MQTT settings added about 130 compacted bytes, which is the scale this
- * headroom is for. */
+ * headroom is for. The Home Assistant discovery settings took the compacted
+ * file past 1 KB, half of the old 2048, and a Home Assistant build stores a
+ * 183 character access token besides; hence 4096. The bound costs no memory:
+ * nothing is allocated at this size. */
 #ifndef CONFIG_FILE_MAX_SIZE
-#define CONFIG_FILE_MAX_SIZE 2048
+#define CONFIG_FILE_MAX_SIZE 4096
 #endif
 
 /* The settings, and the file they live in.
@@ -146,6 +149,15 @@ public:
              * nothing; see config_fields.cpp for the value. */
             int  interval;
             bool retain;
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+            /* Publish Home Assistant MQTT discovery configs, and offer the
+             * firmware update entity. See mqtt/ohez_discovery.cpp. A Home
+             * Assistant build only: an openHAB build cannot switch it on. */
+            bool ha_discovery;
+            /* Home Assistant's discovery prefix, "homeassistant" unless
+             * somebody changed it in the MQTT integration. */
+            char ha_prefix[32];
+#endif
         } mqtt;
         struct
         {

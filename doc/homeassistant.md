@@ -35,6 +35,11 @@ while Home Assistant generates it itself, it keeps no configuration, and the
 panel logs "Home Assistant has no configuration for dashboard". A separate
 small dashboard for the panel is recommended in any case.
 
+The panel itself appears in Home Assistant as a device, with its sensors,
+relays, LEDs, beeper and a firmware update entity, when MQTT is on and Home
+Assistant's MQTT integration uses the same broker. See
+[Home Assistant discovery](mqtt.md#home-assistant-discovery).
+
 ### Changing a panel from openHAB to Home Assistant, or back
 
 A panel keeps its settings in `config.json`. A Home Assistant build reads

@@ -497,6 +497,16 @@ try it on: see [the Door page](openHAB/README.md#door-a-doorbells-picture).
 | Publish interval | 60 | Seconds between two rounds of system information. |
 | Retain published values | On | Publish with the retain flag. A subscriber that connects later sees the current values at once. The `status` topic is always retained. |
 
+### Home Assistant Discovery
+
+In a Home Assistant build only. An openHAB build has neither these settings
+nor the code behind them.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| Publish discovery and updates | on | Publish a Home Assistant MQTT discovery config for every sensor, relay, LED and the beeper, and offer firmware updates through a Home Assistant `update` entity. See [Home Assistant discovery](mqtt.md#home-assistant-discovery). |
+| Discovery prefix | homeassistant | The discovery prefix of the Home Assistant MQTT integration. Change it only if it was changed there. |
+
 The MQTT settings take effect as soon as they are saved. The client
 reconnects itself, and only when something it uses changed.
 

@@ -4,7 +4,8 @@ Der Client veröffentlicht, was das Bedienfeld über sich selbst weiß. Er abonn
 
 - ein Wildcard-Topic, über das jede Einstellung geschrieben werden kann,
 - ein Topic, das einen Klang abspielt,
-- und -- auf einem Board, das über sie verfügt -- Topics zur Steuerung der Relais und LEDs.
+- auf einem Board, das über sie verfügt, Topics zur Steuerung der Relais und LEDs,
+- und bei eingeschalteter Home-Assistant-Discovery den Installationsbefehl und die Release-Ankündigung des Firmware-Updates. Siehe [Home-Assistant-Discovery](#home-assistant-discovery).
 
 MQTT ist standardmäßig deaktiviert. Die Einstellungen befinden sich auf der `MQTT`-Seite des Einstellungsbildschirms und in der Weboberfläche.
 
@@ -49,6 +50,7 @@ Jedes Topic beginnt mit `<base topic>/<hostname>`. Mit den Standardwerten ist da
 | `relay/<n>` | bei Änderung und bei Verbindung | `ON` oder `OFF`. Nur auf Boards mit Relais. |
 | `led/<name>` | bei Änderung und bei Verbindung | `0` bis `100`. Nur auf Boards mit LEDs. |
 | `ble/...` | bei Erkennung und in jedem Scanfenster | Eine Gruppe Topics pro BLE-Sender in Reichweite. Siehe [Bluetooth-LE-Beacons](ble_de.md). Erfordert, dass **Nach BLE-Beacons suchen** aktiviert ist. |
+| `update/state` | bei Verbindung, bei Änderung, während einer Installation | Der Zustand der Firmware-Update-Entität als JSON. Erfordert, dass **Discovery und Updates veröffentlichen** aktiviert ist. Siehe [Home-Assistant-Discovery](#home-assistant-discovery). |
 
 Alles wird mit QoS 0 veröffentlicht. Alles wird beibehalten, sofern **Veröffentlichte Werte beibehalten** nicht deaktiviert ist. Jedes Topic enthält den aktuellen Wert eines Zustands. Ein Subscriber, der eine Aktualisierung verpasst hat, benötigt den neuesten Wert, nicht den verpassten. Dafür dient Retain. Das Topic `status` wird immer beibehalten, unabhängig von der Einstellung. Sein Last Will `offline` ist beibehalten. Ein nicht beibehaltenes `online` würde daher für jeden später verbundenen Subscriber `offline` auf dem Broker stehen lassen.
 
@@ -169,3 +171,66 @@ Type dimmer : moodRed    "Mood red"   [ stateTopic="oheztouch/oheztouch-new/led/
 Fügen Sie das Element zur Sitemap hinzu, und das Bedienfeld zeichnet dafür wie für jedes andere einen Schalter. Deshalb gibt es kein integriertes Widget für das lokale Relais.
 
 Der Simulator hat standardmäßig weder Relais noch LEDs. `OHEZ_OUTPUTS=1` stattet ihn mit drei Relais und einem dreikanaligen Stimmungslicht aus, die nur als Protokollzeilen existieren. Siehe [Simulator](simulator_de.md#umgebungsvariablen).
+
+## Home-Assistant-Discovery
+
+Ist **Discovery und Updates veröffentlichen** aktiviert, veröffentlicht das Bedienfeld für alles, was es hat, eine Home-Assistant-Konfiguration für [MQTT-Discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery). Home Assistant zeigt das Bedienfeld dann als Gerät mit seinen Entitäten. YAML ist nicht nötig.
+
+Discovery und die Update-Entität gibt es nur in einem Home-Assistant-Build, und dort ist die Einstellung standardmäßig an. Ein openHAB-Build kompiliert weder die Einstellung noch den Code: Nichts, weder das Webformular noch `config/mqtt_ha/set`, kann sie dort einschalten, und ein openHAB-Bedienfeld kostet sie keinen Speicher. MQTT selbst bleibt aus, bis es eingeschaltet wird.
+
+### Die Konfigurationen
+
+Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/config` und wird immer beibehalten (retained), unabhängig von **Veröffentlichte Werte beibehalten**. Eine nicht beibehaltene Konfiguration ist nach einem Neustart von Home Assistant verloren. `<node>` ist `oheztouch_` und die zwölf Hex-Ziffern der MAC des Bedienfelds, zum Beispiel `oheztouch_246f28a1b2c3`. Er ist auch die Kennung des Geräts und der Anfang jeder `unique_id`. Ein neuer Hostname behält deshalb jede Entität mit Namen, Bereich und Verlauf: Die Konfigurationen bleiben auf ihren Topics, nur die Topics darin ändern sich. Kann das Bedienfeld seine MAC nicht lesen, ist `<node>` der Hostname, in dem jedes Zeichen außer `A-Z`, `a-z`, `0-9`, `_` und `-` durch `_` ersetzt ist.
+
+| Entität | Komponente | Topics | Vorhanden, wenn |
+| --- | --- | --- | --- |
+| Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **BME280-Sensor verwenden** an ist |
+| BLE devices | `sensor` | `ble/count` | **Nach BLE-Beacons suchen** an ist |
+| Wi-Fi signal | `sensor` (Diagnose) | `system/rssi` | das Bedienfeld ein Funkmodul hat |
+| Free heap | `sensor` (Diagnose) | `system/heap` | immer |
+| Uptime | `sensor` (Diagnose) | `system/uptime` | immer |
+| Relay `<n>` | `switch` | `relay/<n>`, `relay/<n>/set` | pro Relais |
+| LED `<name>` | `light`, Helligkeit 0 bis 100 | `led/<name>`, `led/<name>/set` | pro LED |
+| Door chime | `button` | `sound/set`, Payload `door_chime` | das Board einen Summer hat |
+| Sound | `notify` | `sound/set`, die Nachricht ist der Name des Klangs | das Board einen Summer hat |
+| Firmware | `update` | `update/state`, `update/install` | immer |
+
+Die BLE-Anzahl ist eine Entität, nicht eine pro Beacon. Ein Beacon, der nur vorbeikommt, würde sonst für immer eine Entität hinterlassen. Die Topics pro Beacon gibt es weiterhin für alle, die eine Entität pro Beacon wollen.
+
+Jede Entität nennt `status` als ihr Verfügbarkeits-Topic. Der Last Will des Bedienfelds macht alle unverfügbar, wenn es wegfällt. Der Geräteblock enthält den Hostnamen, das Target als Modell, die Firmware-Version und die Weboberfläche als Konfigurations-URL.
+
+Das Bedienfeld veröffentlicht die Konfigurationen bei jeder Verbindung. Nach dem Speichern der Einstellungen veröffentlicht es sie nur, wenn sich darin etwas geändert hat. Eine Entität, die das Bedienfeld gerade nicht hat, bekommt eine leere Konfiguration: So erfährt Home Assistant, dass es sie entfernen soll. Wird **BME280-Sensor verwenden** ausgeschaltet, verschwinden die drei Sensor-Entitäten. Veröffentlicht Home Assistant `online` auf `<discovery prefix>/status`, was es beim Start tut, veröffentlicht das Bedienfeld seine Konfigurationen und seinen Zustand erneut.
+
+Wird die Einstellung ausgeschaltet, entfernt das Bedienfeld alle Konfigurationen und leert `update/state`. Dasselbe geschieht bei einem neuen Discovery-Präfix, bevor das Bedienfeld unter dem neuen veröffentlicht. Jede andere Änderung behält sie. Das Entfernen einer Konfiguration entfernt die Entität in Home Assistant und damit auch ihren Namen, ihren Bereich und ihre Verlaufseinstellungen.
+
+Das Bedienfeld entfernt die Konfigurationen nur, solange es verbunden ist. Wird die Einstellung ausgeschaltet, während der Broker nicht erreichbar ist, oder bei bereits ausgeschaltetem MQTT, bleiben die Konfigurationen auf dem Broker und die Entitäten in Home Assistant als unverfügbar stehen. Dasselbe gilt für den alten Broker, wenn das Bedienfeld zu einem anderen wechselt. Löschen Sie ein solches Gerät in Home Assistant oder die beibehaltenen Konfigurationen auf dem Broker.
+
+### Die Firmware-Update-Entität
+
+Die `update`-Entität zeigt die installierte Firmware und bietet eine neuere an, sobald ein Release-Schritt sie angekündigt hat. **Installieren** in Home Assistant lässt das Bedienfeld das Image herunterladen und installieren. Das Bedienfeld startet mit der neuen Firmware neu, und die Entität zeigt die neue Version.
+
+| Topic | Richtung | Wert |
+| --- | --- | --- |
+| `<base topic>/release/<target>/latest` | ein | Die Release-Ankündigung als beibehaltenes JSON. Eine pro Target, für alle Bedienfelder dieses Targets. |
+| `update/state` | aus | `installed_version`, `latest_version`, `title`, `release_summary`, `in_progress` und `update_percentage` |
+| `update/install` | ein | `install`, vom Installationsknopf in Home Assistant |
+| `update/stack_free`, `update/heap_min`, `update/block_min` | aus | Nach jeder Installation: der kleinste ungenutzte Stack des Download-Tasks, der kleinste freie Heap und der kleinste größte freie Block während des Downloads, in Byte. Diagnose, keine Entitäten. |
+
+`<target>` ist der Name, den die Firmware in `system/target` meldet, z. B. `ArduiTouch-HA`. Ein Bedienfeld abonniert nur die Ankündigung seines eigenen Targets. Die Ankündigung veröffentlicht `tools/release_announce.py` oder `tools/build_release.py --announce`:
+
+```json
+{"version": "0.97", "git": "<commit>", "target": "ArduiTouch-HA",
+ "url": "http://host:8000/oh-ez-touch-0.97-arduitouch_ha.bin",
+ "sha256": "<64 hex digits>", "size": 1234567}
+```
+
+Eine Version wird als Release-Nummer mit Commit angezeigt: `0.96 (23e865d)`. Die Release-Nummer ändert sich nicht mit jedem Build, und zwei Images von 0.96 aus verschiedenen Commits sind verschiedene Firmware. Ob das angekündigte Release neuer ist, entscheidet das Bedienfeld, nicht Home Assistant:
+
+- Eine höhere Release-Nummer ist neuer.
+- Eine niedrigere Release-Nummer wird nie angeboten.
+- Dieselbe Release-Nummer aus einem anderen Commit ist neuer. Ein Release ersetzt einen Entwicklungs-Build derselben Nummer. Das gilt auch für einen älteren Commit: Innerhalb einer Release-Nummer entscheidet die Ankündigung.
+- Ein Commit in der Ankündigung mit weniger als sieben Hex-Ziffern wird ignoriert; dann entscheidet die Release-Nummer allein.
+
+`update_percentage` folgt dem Download in Schritten von 5 %. Ein Fehler beendet die Installation mit `in_progress` false. Der Grund erscheint als Release-Zusammenfassung, zum Beispiel *The last install failed: SHA-256 differs from the announcement*. Das Bedienfeld läuft mit der alten Firmware weiter.
+
+Der Installationsbefehl ist ein Ereignis: Ein beibehaltenes `update/install` wird ignoriert, wie ein beibehaltenes `sound/set`. Welche Prüfungen ein Image bestehen muss und wie ein Release angekündigt wird, steht in [Updates aus Home Assistant](update_de.md#updates-aus-home-assistant).

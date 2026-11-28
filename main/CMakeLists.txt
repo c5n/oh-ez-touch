@@ -158,11 +158,23 @@ set(OHEZ_APP_SRCS
 # takes the openHAB list. It only computes the REQUIRES graph, which is the
 # same for both connectors. The simulator's offline fixtures are openHAB
 # sitemaps and openHAB icons, so they belong to that connector.
+#
+# Home Assistant MQTT discovery and the firmware update it offers come with
+# the Home Assistant connector and with nothing else: an openHAB build has no
+# setting for them and no memory spent on them (mqtt/ohez_discovery.hpp).
 if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
     set(OHEZ_CONNECTOR_SRCS
         "homeassistant/connector_ha.cpp"
         "homeassistant/ha_model.cpp"
-        "homeassistant/ha_ws.c")
+        "homeassistant/ha_ws.c"
+
+        "mqtt/ha_discovery.cpp"
+        "mqtt/ohez_discovery.cpp"
+        "mqtt/ohez_update.cpp"
+
+        "ota/ota_check.c"
+        "ota/ota_fetch.cpp"
+        "ota/ota_guard.cpp")
 else()
     set(OHEZ_CONNECTOR_SRCS
         "openhab/connector_openhab.cpp"
@@ -255,7 +267,7 @@ endif()
 # panel drivers do, and a managed component is registered under
 # <namespace>__<name>. Same code and same API as the in-tree component was.
 set(OHEZ_REQUIRES lvgl lodepng tjpgd ArduinoJson nvs_flash esp_partition esp_http_client
-                  esp_event espressif__mqtt esp_timer)
+                  esp_event espressif__mqtt esp_timer mbedtls)
 if(NOT OHEZ_LINUX)
     # esp_timer is in the shared list for its *header*: it registers
     # headers-only on the linux target, so esp_timer.h is includable there but

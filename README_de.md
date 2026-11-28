@@ -22,11 +22,11 @@ stattdessen ein Dashboard von [Home Assistant](https://www.home-assistant.io/)
 - Quer- oder Hochformatmontage in jedem Design
 - Touchscreen-Kalibrierung direkt am Bedienfeld; die Korrektur wird vor dem Übernehmen angezeigt
 - Weboberfläche und REST-API zur Konfiguration
-- MQTT-Client: Status, Sensoren, Fernkonfiguration, Töne
+- MQTT-Client: Status, Sensoren, Fernkonfiguration, Töne, Home-Assistant-Discovery
 - Bluetooth-LE-Beaconscanner (iBeacon, Eddystone)
 - Unterstützung für den Temperatur-, Feuchtigkeits- und Drucksensor BME280
 - Relais- und LED-Ausgänge auf unterstützten Boards
-- Firmware-Updates über WLAN, für einzelne Geräte oder ganze Geräteflotten
+- Firmware-Updates über WLAN, für einzelne Geräte oder ganze Geräteflotten, oder aus Home Assistant
 - Desktop-Simulator für die Entwicklung ohne Hardware
 
 ## Designs
@@ -99,9 +99,9 @@ das Dashboard ein; siehe [doc/homeassistant_de.md](doc/homeassistant_de.md).
 | [doc/sitemap_de.md](doc/sitemap_de.md) | Unterstützte Sitemap-Elemente und Beispiele |
 | [doc/openHAB/README_de.md](doc/openHAB/README_de.md) | Eine openHAB-Demokonfiguration, die alle Funktionen anhand von Bildern zeigt |
 | [doc/homeassistant_de.md](doc/homeassistant_de.md) | Der Home-Assistant-Build: Einrichtung, Dashboard zu Kacheln, Grenzen |
-| [doc/mqtt_de.md](doc/mqtt_de.md) | MQTT-Topics, Fernkonfiguration, Töne, Relais und LEDs |
+| [doc/mqtt_de.md](doc/mqtt_de.md) | MQTT-Topics, Fernkonfiguration, Töne, Relais und LEDs, Home-Assistant-Discovery |
 | [doc/ble_de.md](doc/ble_de.md) | Bluetooth-LE-Beaconscanner |
-| [doc/update_de.md](doc/update_de.md) | Over-the-Air-Updates, Geräteflotten-Rollout, Wiederherstellungs-Firmware |
+| [doc/update_de.md](doc/update_de.md) | Over-the-Air-Updates, Geräteflotten-Rollout, Updates aus Home Assistant, Wiederherstellungs-Firmware |
 | [doc/simulator_de.md](doc/simulator_de.md) | Der Desktop-Simulator |
 | [doc/devmgr_de.md](doc/devmgr_de.md) | Der webbasierte Geräteflotten-Manager |
 | [doc/mqttviz_de.md](doc/mqttviz_de.md) | Der MQTT-Visualizer: Mesh, Topologie und das Haus in 3D aus SweetHome3D |

@@ -321,6 +321,15 @@ Wie das Bild abgerufen und dargestellt wird, ist unter [Bild](sitemap_de.md#bild
 | Veröffentlichungsintervall | 60 | Sekunden zwischen zwei Runden mit Systeminformationen. |
 | Veröffentlichte Werte beibehalten | On | Mit gesetztem Retain-Flag veröffentlichen. Ein später verbundener Subscriber sieht die aktuellen Werte sofort. Das Topic `status` wird immer beibehalten. |
 
+### Home-Assistant-Discovery
+
+Nur in einem Home-Assistant-Build. Ein openHAB-Build hat weder diese Einstellungen noch den Code dahinter.
+
+| Einstellung | Standardwert | Beschreibung |
+| --- | --- | --- |
+| Discovery und Updates veröffentlichen | on | Für jeden Sensor, jedes Relais, jede LED und den Beeper eine Home-Assistant-MQTT-Discovery-Konfiguration veröffentlichen und Firmware-Updates über eine Home-Assistant-`update`-Entität anbieten. Siehe [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery). |
+| Discovery-Präfix | homeassistant | Das Discovery-Präfix der Home-Assistant-MQTT-Integration. Nur ändern, wenn es dort geändert wurde. |
+
 Die MQTT-Einstellungen werden sofort nach dem Speichern wirksam. Der Client verbindet sich selbst erneut, und zwar nur, wenn sich eine von ihm verwendete Einstellung geändert hat.
 
 ### Sensoren

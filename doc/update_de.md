@@ -127,6 +127,11 @@ Das Update-Tool verwendet standardmäßig Images aus dem neuesten Release. Mit
 Release fehlt, wird auf dessen Build-Verzeichnis unter `build/` zurückgegriffen.
 Vor dem Flashen wird die Quelle jedes Images ausgegeben.
 
+Das Release-Verzeichnis bekommt außerdem eine Datei `GIT` mit dem Commit, aus
+dem das Release gebaut wurde. `--announce` teilt den Bedienfeldern das Release
+nach einem vollständigen Build mit. Siehe
+[Updates aus Home Assistant](#updates-aus-home-assistant).
+
 ## Ablauf der Aktualisierung
 
 1. Prüfen Sie, ob alle Geräte erreichbar und alle Images gebaut sind. Es wird
@@ -155,6 +160,133 @@ Retry-Datei aus, „abort“ beendet den Lauf.
 ```bash
 ./tools/batchupdate.py -i myOhEzTouchDevices.json
 ```
+
+## Updates aus Home Assistant
+
+Ein Bedienfeld mit einem Home-Assistant-Build und eingeschaltetem **Discovery und Updates veröffentlichen**
+hat in Home Assistant eine Firmware-`update`-Entität (siehe
+[Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery)). Sie bietet
+ein Release an, sobald ein Release-Schritt es über MQTT angekündigt hat.
+**Installieren** lässt das Bedienfeld das Image über HTTP holen und
+installieren. Kein PC schiebt etwas auf das Bedienfeld.
+
+### Ein Release ankündigen
+
+1. Das Release bauen:
+
+   ```bash
+   ./tools/build_release.py
+   ```
+
+2. Das Release-Verzeichnis über reines HTTP bereitstellen, von einem Rechner,
+   den die Bedienfelder erreichen. Das Bedienfeld hat keinen
+   Zertifikatsspeicher, deshalb wird `https://` abgelehnt:
+
+   ```bash
+   python3 -m http.server -d release/0.97 8000
+   ```
+
+3. Das Release auf dem Broker der Bedienfelder ankündigen:
+
+   ```bash
+   ./tools/release_announce.py --broker mqtt.local --url-base http://host:8000
+   ```
+
+Schritt 1 und 3 in einem: `./tools/build_release.py --announce mqtt.local
+--url-base http://host:8000`.
+
+`release_announce.py` veröffentlicht pro OTA-Image des Releases eine
+beibehaltene Nachricht auf `<base topic>/release/<target>/latest`: Version,
+Commit aus `GIT`, Target, URL, SHA-256 und Größe. `--broker` nimmt
+`host:port`; `--user`, `--password` und `--topic` entsprechen den
+Broker-Einstellungen der Bedienfelder. `-t` kündigt eine Teilmenge an,
+`--release X.Y` ein älteres Release. `--withdraw` löscht die Ankündigungen:
+Die Entitäten zeigen wieder „aktuell“. `--image` mit `--target-name`,
+`--version` und `--url` kündigt ein einzelnes Image außerhalb eines
+Release-Verzeichnisses an, zum Beispiel einen Test-Build.
+
+Das Release-Verzeichnis muss bereitgestellt bleiben, bis die Bedienfelder
+aktualisiert sind. Jedes Bedienfeld lädt sein Image, wenn jemand
+**Installieren** drückt, nicht wenn das Release angekündigt wird.
+
+### Was das Bedienfeld prüft
+
+Das Bedienfeld hört nur auf die Ankündigung seines eigenen Targets. Es
+beginnt den Download nur, wenn sein Heap mindestens 28 KB frei hat, mit einem
+freien Block von mindestens 8 KB. Der Download braucht während des Laufs etwa
+20 KB (siehe die Messwerte unten); eine Anforderung, die mittendrin
+scheitert, trifft das Display oder das Netzwerk, nicht den Download. Sonst
+wird die Installation mit *too little free memory* als
+Release-Zusammenfassung abgelehnt.
+
+Es installiert das Image nur, wenn alles Folgende zutrifft:
+
+- Die Ankündigung nennt das eigene Target des Bedienfelds.
+- Das angekündigte Release ist neuer als die laufende Firmware (siehe
+  [Die Firmware-Update-Entität](mqtt_de.md#die-firmware-update-entität)).
+- Der Download hat die angekündigte Größe und den angekündigten SHA-256.
+- Der Image-Header passt zum Chip des Bedienfelds, und die Anwendung ist
+  `oh-ez-touch`.
+- Das Image enthält die Target-Markierung des eigenen Targets. Jedes Image
+  trägt genau eine, mit dem Target-Namen, den die Firmware meldet. Ein Image
+  für ein anderes Board oder den anderen Connector hat eine andere. Eine
+  Installation aus Home Assistant wechselt deshalb nie Board oder Connector.
+- Die Image-Prüfung von ESP-IDF akzeptiert es.
+
+Schlägt eine Prüfung fehl, bricht das Bedienfeld das Schreiben ab, läuft mit
+der alten Firmware weiter und zeigt den Grund als Release-Zusammenfassung
+der Entität.
+
+Ein Image, das vor dieser Funktion gebaut wurde, hat keine Target-Markierung.
+Installieren Sie es stattdessen mit `batchupdate.py` oder über eine serielle
+Schnittstelle.
+
+Der Web-Upload (`/update`) antwortet mit 503, solange eine Installation aus
+Home Assistant läuft und bis das Bedienfeld danach neu gestartet ist: Beide
+würden dieselbe Partition schreiben.
+
+### Eine Firmware, die immer wieder abstürzt
+
+Ein Rollback von ESP-IDF gibt es nicht. Es steckt im Bootloader
+(`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), und ein Update über WLAN ersetzt
+den Bootloader nie: Die Bedienfelder im Einsatz bräuchten zuerst einen
+seriellen Flash. Stattdessen hat die Anwendung einen eigenen Schutz
+(`main/ota/ota_guard.cpp`):
+
+- Bevor das Bedienfeld in eine aus Home Assistant installierte Firmware neu
+  startet, merkt es sich im NVS, von welcher App-Partition es lief.
+- Jeder Start nach einem Absturz (Panic oder Watchdog) der neuen Firmware wird
+  gezählt. Nach dem dritten, bevor die neue Firmware 120 Sekunden gelaufen
+  ist, startet das Bedienfeld wieder die gemerkte Partition: die Firmware,
+  die es vorher hatte.
+- Nach 120 Sekunden ohne Absturz wird die neue Firmware behalten und der
+  Eintrag gelöscht.
+
+Der Schutz hilft nicht, wenn die neue Firmware abstürzt, bevor der NVS-Speicher
+bereit ist (die ersten Zeilen von `ohez_setup()`), oder wenn sie ohne Absturz
+läuft, aber nicht funktioniert (kein WLAN, kein MQTT). Ein Image, das der
+Bootloader ablehnt, wird gar nicht gestartet: Der Bootloader fällt von selbst
+zurück. Ein Aus- und Einschalten wird nicht gezählt. Der Web-Upload schaltet
+den Schutz nicht ein: Er ist der Weg, ein Bedienfeld zu reparieren.
+Aktualisieren Sie deshalb auch aus Home Assistant zuerst ein Bedienfeld pro
+Target, wie unter [Ablauf der Aktualisierung](#ablauf-der-aktualisierung).
+
+### Speicherbedarf des Downloads
+
+Nach jeder Installation veröffentlicht das Bedienfeld, was der Download übrig
+ließ: `update/stack_free`, `update/heap_min` und `update/block_min` (siehe
+[MQTT](mqtt_de.md#die-firmware-update-entität)). Gemessen auf einem
+ArduiTouch 2,4" (Home-Assistant-Build, BLE-Scan an) am 2026-11-28, 1,83 MB in
+41 s: 3168 Byte des 6144-Byte-Stacks ungenutzt, mindestens 22416 Byte Heap
+frei und ein größter freier Block von 19456 Byte in den Stichproben des Tasks.
+`system/heap` fiel von 40748 Byte vor dem Download auf 20884 Byte zu seinem
+Beginn.
+
+Der Installationsbefehl ist so wenig authentifiziert wie `/update` und der
+Rest der MQTT-Schnittstelle. Wer auf dem Broker veröffentlichen kann, kann ein
+Release ankündigen. Der SHA-256 beweist dann nur, dass der Download die
+angekündigte Datei ist. Verwenden Sie beides nur in vertrauenswürdigen
+Netzwerken.
 
 ## Die minimale Wiederherstellungs-Firmware
 

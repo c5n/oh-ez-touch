@@ -139,8 +139,12 @@
       [The demonstration tune](beeper.md#the-demonstration-tune).
 - [ ] mqtt: Support TLS. `CONFIG_MQTT_TRANSPORT_SSL` is off and the client
       speaks plain TCP.
-- [ ] mqtt: Home Assistant style discovery, so the topics do not have to be
-      wired up by hand.
+- [x] mqtt: Home Assistant style discovery, so the topics do not have to be
+      wired up by hand. See
+      [Home Assistant discovery](mqtt.md#home-assistant-discovery).
+- [x] mqtt, ota: Install a firmware update from Home Assistant: an `update`
+      entity per panel, fed by a release announcement on MQTT. See
+      [Updates from Home Assistant](update.md#updates-from-home-assistant).
 - [x] ble: Scan for BLE beacons and publish them over MQTT. See
       [Bluetooth LE beacons](ble.md).
 - [ ] ble: Show the beacons in range on the panel. The table is there;
