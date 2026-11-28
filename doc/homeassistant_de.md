@@ -39,6 +39,22 @@ es keine Konfiguration, und das Panel meldet im Log „Home Assistant has no
 configuration for dashboard“. Ein eigenes kleines Dashboard für das Panel ist
 in jedem Fall zu empfehlen.
 
+### Ein Panel von openHAB auf Home Assistant umstellen oder zurück
+
+Ein Panel speichert seine Einstellungen in `config.json`. Ein
+Home-Assistant-Build liest und schreibt den Abschnitt `homeassistant`, ein
+openHAB-Build den Abschnitt `openhab`. Jeder Build schreibt `config.json` ohne
+den Abschnitt des anderen Builds, sobald er die Einstellungen speichert (vom
+Panel, über die Weboberfläche, die REST-API oder MQTT). Ein openHAB-Build, der
+danach wieder auf ein solches Panel kommt, startet mit den openHAB-Vorgaben:
+Server, Port, Sitemap und die Türklingel-Einstellungen sind verloren. Die
+übrigen Einstellungen (WLAN, MQTT, Theme, BLE) bleiben erhalten.
+
+Sichern Sie die Einstellungen, bevor Sie den Connector eines Panels wechseln:
+über die Weboberfläche oder mit `GET /api/config`. `tools/batchupdate.py` und
+der Gerätemanager spielen kein Image des anderen Connectors auf; flashen Sie es
+über die serielle Schnittstelle oder senden Sie es an `/update`.
+
 ## Vom Dashboard zu den Kacheln
 
 Eine Seite zeigt höchstens sechs Kacheln. Jede Ansicht (View) des Dashboards
@@ -159,5 +175,47 @@ das Platzhalter-Icon.
 - Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und
   Kartenfarben werden nicht gelesen.
 - Höchstens acht Ansichten erhalten Link-Kacheln auf der Startseite.
+- Eine Ansicht muss in den JSON-Pool des Panels passen. Das Panel liest alle
+  Karten der Ansicht, auch die nach der sechsten Kachel. Auf dem ArduiTouch
+  wird eine Ansicht mit 45 `tile`-Karten geladen, eine mit 50 nicht: Das Panel
+  zeigt die Meldung für eine fehlgeschlagene Seite und schreibt
+  `dashboard view 0: NoMemory` ins Log. Geben Sie dem Panel Ansichten mit
+  wenigen Karten.
 - Die Meldung für eine fehlgeschlagene Seite lautet weiterhin
   „SITEMAP ACCESS FAILED“, wie in einem openHAB-Build.
+
+## Ressourcen auf dem Panel
+
+Jeder Seitenaufbau schreibt eine Logzeile auf die serielle Konsole:
+
+```text
+I (15286) connector: page "ha:ohez-panel": 6 tiles, stack low water 2220, pool peak 1980 of 7601
+```
+
+- **stack low water**: die wenigsten Bytes, die seit dem Start auf dem Stack
+  des Connector-Tasks frei waren. Der Stack hat 6144 Byte.
+- **pool peak**: das Maximum, das der JSON-Pool während des Seitenaufbaus
+  belegt hat, und die Größe des Pools. Der Pool ist der Teil des
+  12-KB-Arbeitspuffers, den die Seite frei lässt. Er nimmt jeweils eine
+  Ansicht auf; die größte Ansicht bestimmt also den Wert.
+
+Gemessen auf einem ArduiTouch 2.4" (Commit 8bb8b2f, Home Assistant 2026.11.1
+mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
+
+| Messung | Wert |
+| --- | --- |
+| Stack low water nach Seitenaufbauten | 2044 bis 2220 Byte frei von 6144 |
+| Freier Heap in Ruhe | 41 KB, größter Block 37 KB |
+| Freier Heap über 30 Minuten in Ruhe (alle 5 s) | 38,0 bis 41,6 KB, größter Block mindestens 34,8 KB |
+| Freier Heap beim Seitenaufbau (niedrigster Messwert) | 32,4 KB, größter Block 24,6 KB |
+| Pool peak: Ansicht mit 7 / 24 / 45 Karten | 1980 / 4872 / 6564 von 7601 Byte |
+| Dashboard mit 5 Ansichten und 120 Kacheln, `lovelace/config` 17,2 KB | wird geladen |
+| Letzte Ansicht eines 17,3-KB-Dashboards, nach vier Ansichten mit 30 Karten | wird geladen |
+
+Die Heap-Werte stammen aus `GET /api/status`, abgefragt alle 100 ms. Ein
+Seitenaufbau kostet kurzzeitig etwa 9 KB Heap. Ohne MQTT hat das Panel etwa
+8 KB mehr freien Heap, ohne BLE etwa 20 KB mehr.
+
+Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
+Home-Assistant-Build noch nicht auf einem Panel ausgeführt.
+

@@ -111,8 +111,9 @@ version-labelled, under `release/<version>/`:
 ```
 
 The build stays incremental and in place with `--dirty`. `-t` builds a
-subset. The Home Assistant targets are built only when `-t` names them
-(`-t arduitouch_ha`), until the connector has been tested on a panel.
+subset. Of the Home Assistant targets, a default run builds `arduitouch_ha`,
+the one that has run on a panel. The others are built only when `-t` names
+them (`-t lanbon_ha`).
 
 The update tool takes images from the latest release by default. `--release
 X.Y` pins an older one. A target missing from the release falls back to its

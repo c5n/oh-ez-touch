@@ -169,9 +169,11 @@ on a panel that runs openHAB, or the reverse.
 
 How to set up Home Assistant for the panel is in
 [Home Assistant](homeassistant.md). The connector has been tested against
-Home Assistant 2026.11.1 in the simulator, not yet on a panel. Until then,
-`tools/build_release.py` builds the `_ha` targets only when `-t` names
-them.
+Home Assistant 2026.11.1 in the simulator and on an ArduiTouch 2.4" panel
+(see [Resources on the panel](homeassistant.md#resources-on-the-panel)).
+`tools/build_release.py` builds `arduitouch_ha` like the openHAB targets.
+The other `_ha` targets have not run on a panel yet; it builds them only
+when `-t` names them.
 
 ## Flash
 

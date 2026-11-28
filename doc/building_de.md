@@ -182,9 +182,12 @@ vergleichen diesen Namen vor einem Update. Sie spielen kein
 Home-Assistant-Image auf ein Panel, das openHAB verwendet, und umgekehrt.
 
 Wie Home Assistant für das Panel eingerichtet wird, steht unter
-[Home Assistant](homeassistant_de.md). Der Connector wurde im Simulator gegen
-Home Assistant 2026.11.1 getestet, noch nicht auf einem Panel. Bis dahin baut
-`tools/build_release.py` die `_ha`-Targets nur, wenn `-t` sie nennt.
+[Home Assistant](homeassistant_de.md). Der Connector wurde im Simulator und
+auf einem ArduiTouch-2.4"-Panel gegen Home Assistant 2026.11.1 getestet (siehe
+[Ressourcen auf dem Panel](homeassistant_de.md#ressourcen-auf-dem-panel)).
+`tools/build_release.py` baut `arduitouch_ha` wie die openHAB-Targets. Die
+anderen `_ha`-Targets liefen noch auf keinem Panel; es baut sie nur, wenn `-t`
+sie nennt.
 
 ## Flashen
 

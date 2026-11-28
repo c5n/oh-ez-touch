@@ -121,7 +121,9 @@ RFC-6455-Client über nicht blockierende Sockets, aus dem Grund, den
   jeweils eine Ansicht über einen ArduinoJson-Filter: die gewünschte mit ihren
   Karten, jede andere nur mit Titel und Pfad. Die Seite entsteht im
   Arbeitspuffer, der JSON-Pool dahinter, und geht wie ein openHAB-Seitenbody
-  an die UI.
+  an die UI. Der Pool (`ha_arena.hpp`) nimmt jeweils eine Ansicht mit allen
+  ihren Karten auf: auf dem ArduiTouch etwa 45 `tile`-Karten. Eine größere
+  Ansicht scheitert mit `NoMemory`.
 - **Zustände** kommen über `subscribe_entities` für die Entitäten der Seite.
   Die erste Nachricht (2,2 KB für sechs Entitäten, ein Media-Player allein
   etwa 900 Byte) bestimmt die Kacheltypen; danach geht die Seite an die UI.

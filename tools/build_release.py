@@ -15,7 +15,8 @@ files, and the firmware is built. The images land in release/<version>/:
     tools/build_release.py                       # the default hardware targets
     tools/build_release.py --full                # plus the optional ones
     tools/build_release.py -t arduitouch lanbon  # a subset
-    tools/build_release.py -t arduitouch_ha      # Home Assistant, only by name
+    tools/build_release.py -t lanbon_ha          # Home Assistant on a board
+                                                 # not yet run on a panel
     tools/build_release.py --dirty               # incremental, no cleaning
 
 On a terminal the run keeps a display on screen: a progress bar, and a
@@ -82,10 +83,15 @@ ALL_TARGETS = sorted(TARGETS) + [MINIMAL]
 # defaults file plus sdkconfig.defaults.homeassistant (CONFIG_OHEZ_CONNECTOR).
 HA_SUFFIX = "_ha"
 
-# The Home Assistant connector has run in the simulator only, not yet on a
-# panel, so its images are built only when -t names them -- not by a default
-# run and not by --full, which would put an untested image into a release.
-EXPERIMENTAL_TARGETS = {t for t in TARGETS if t.endswith(HA_SUFFIX)}
+# The Home Assistant targets that have run on a panel (doc/homeassistant.md,
+# "Resources on the panel"). They are built like any other target.
+TESTED_HA_TARGETS = {"arduitouch_ha"}
+
+# The other Home Assistant targets have run in the simulator only, so their
+# images are built only when -t names them -- not by a default run and not by
+# --full, which would put an untested image into a release.
+EXPERIMENTAL_TARGETS = {t for t in TARGETS
+                        if t.endswith(HA_SUFFIX) and t not in TESTED_HA_TARGETS}
 
 # What a full run (--full) adds; without it these need -t to be built.
 OPTIONAL_TARGETS = {"arduitouch_jtag", "cyd", MINIMAL}
@@ -402,7 +408,7 @@ def main():
     parser.add_argument("-t", "--targets", nargs="+", choices=ALL_TARGETS,
                         metavar="TARGET",
                         help="build only these (default: %s; with --full: "
-                             "%s; Home Assistant only when named: %s)"
+                             "%s; only when named: %s)"
                              % (", ".join(DEFAULT_TARGETS),
                                 ", ".join(FULL_TARGETS),
                                 ", ".join(sorted(EXPERIMENTAL_TARGETS))))

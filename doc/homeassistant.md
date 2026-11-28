@@ -35,6 +35,21 @@ while Home Assistant generates it itself, it keeps no configuration, and the
 panel logs "Home Assistant has no configuration for dashboard". A separate
 small dashboard for the panel is recommended in any case.
 
+### Changing a panel from openHAB to Home Assistant, or back
+
+A panel keeps its settings in `config.json`. A Home Assistant build reads
+and writes the `homeassistant` section, an openHAB build the `openhab`
+section. Each build writes `config.json` without the other build's section
+when it saves the settings (from the panel, the web interface, the REST API
+or MQTT). An openHAB build flashed back onto such a panel starts with the
+openHAB defaults: the server, the port, the sitemap and the doorbell
+settings are lost. The other settings (WLAN, MQTT, theme, BLE) stay.
+
+Before you change the connector of a panel, save its settings: the web
+interface, or `GET /api/config`. `tools/batchupdate.py` and the device
+manager refuse to put an image of the other connector on a panel; flash it
+over the serial port, or post it to `/update`.
+
 ## From a dashboard to tiles
 
 A page shows at most six tiles. Each view of the dashboard is one page. The
@@ -153,5 +168,46 @@ set, the tiles show the placeholder icon.
 - Card features (such as a brightness slider inside a `tile` card) and card
   colours are not read.
 - At most eight views give link tiles on the home page.
+- A view must fit the panel's JSON pool. The panel reads all cards of the
+  view, also the cards past the sixth tile. On the ArduiTouch, a view of 45
+  `tile` cards loads and a view of 50 does not: the panel shows the
+  failed-page box and logs `dashboard view 0: NoMemory`. Give the panel
+  views with few cards.
 - The failed-page box still says "SITEMAP ACCESS FAILED", as in an openHAB
   build.
+
+## Resources on the panel
+
+Each page load writes one log line on the serial console:
+
+```text
+I (15286) connector: page "ha:ohez-panel": 6 tiles, stack low water 2220, pool peak 1980 of 7601
+```
+
+- **stack low water**: the fewest bytes the connector task's stack has had
+  free since boot. The stack is 6144 bytes.
+- **pool peak**: the most the JSON pool held while the page loaded, against
+  the pool's size. The pool is the part of the 12 KB work buffer the page
+  leaves free. The pool takes one view at a time, so the largest view
+  decides the peak.
+
+Measured on an ArduiTouch 2.4" (commit 8bb8b2f, Home Assistant 2026.11.1
+with the demo integration, over WLAN, BLE scan active, MQTT on):
+
+| Measurement | Value |
+| --- | --- |
+| Stack low water after page loads | 2044 to 2220 bytes free of 6144 |
+| Free heap, idle | 41 KB, largest block 37 KB |
+| Free heap over 30 minutes idle (every 5 s) | 38.0 to 41.6 KB, largest block at least 34.8 KB |
+| Free heap during a page load (lowest sample) | 32.4 KB, largest block 24.6 KB |
+| Pool peak: a view with 7 cards / 24 cards / 45 cards | 1980 / 4872 / 6564 bytes of 7601 |
+| Dashboard of 5 views with 120 tiles, `lovelace/config` 17.2 KB | loads |
+| Last view of a 17.3 KB dashboard, after four views of 30 cards | loads |
+
+The heap values come from `GET /api/status` polled every 100 ms. A page
+load costs about 9 KB of heap for a moment. Without MQTT the panel has
+about 8 KB more free heap, without BLE about 20 KB more.
+
+The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
+not run the Home Assistant build on a panel yet.
+

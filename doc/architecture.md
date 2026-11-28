@@ -119,7 +119,9 @@ requests and the task's results travel on queues, as with the openHAB client.
   while the message arrives and deserializes one view at a time through an
   ArduinoJson filter: the wanted view with its cards, every other view with
   its title and path only. The page is built in the work buffer, the JSON
-  pool behind it, and handed to the UI like an openHAB page body.
+  pool behind it, and handed to the UI like an openHAB page body. The pool
+  (`ha_arena.hpp`) holds one view at a time, with all its cards: on the
+  ArduiTouch about 45 `tile` cards. A larger view fails with `NoMemory`.
 - **States** come from `subscribe_entities` for the page's entities. Its
   first message (2.2 KB for six entities, a media player alone about 900
   bytes) decides the tile types; the page goes to the UI after it. Later

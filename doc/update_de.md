@@ -118,8 +118,9 @@ gekennzeichneten Images unter `release/<version>/`:
 ```
 
 Mit `--dirty` bleibt der Build inkrementell und am bisherigen Ort. `-t` baut
-eine Teilmenge. Die Home-Assistant-Targets entstehen nur, wenn `-t` sie nennt
-(`-t arduitouch_ha`), bis der Connector auf einem Panel getestet ist.
+eine Teilmenge. Von den Home-Assistant-Targets baut ein Standardlauf
+`arduitouch_ha`, das bereits auf einem Panel lief. Die anderen entstehen nur,
+wenn `-t` sie nennt (`-t lanbon_ha`).
 
 Das Update-Tool verwendet standardmäßig Images aus dem neuesten Release. Mit
 `--release X.Y` wird eine ältere Version ausgewählt. Für ein Ziel, das im
