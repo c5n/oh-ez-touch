@@ -144,6 +144,14 @@
 # decoder that did the job before and still does the formats icon_png.c
 # refuses.
 #
+# mqtt/ha_discovery.cpp and ota/ota_check.c came with Home Assistant
+# discovery and the firmware update entity. One writes the configs Home
+# Assistant reads and parses the release announcement a stranger on the broker
+# could have written; the other decides whether a downloaded image is for this
+# chip, this project and this target. A wrong answer from the second one is a
+# panel with the wrong firmware on it. ArduinoJson and libc; the MQTT client,
+# the HTTP download and the flash writes are in the files around them.
+#
 # Everything else in main/ still is not reachable from here, deliberately.
 idf_component_register(SRCS "test_runner.cpp"
                             "test_backlight_control.cpp"
@@ -154,6 +162,7 @@ idf_component_register(SRCS "test_runner.cpp"
                             "test_config_file.cpp"
                             "test_event_parse.cpp"
                             "test_frame_stats.cpp"
+                            "test_ha_discovery.cpp"
                             "test_ha_model.cpp"
                             "test_work_buf.cpp"
                             "test_icon_night.cpp"
@@ -199,6 +208,8 @@ idf_component_register(SRCS "test_runner.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/model/page_model.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/homeassistant/ha_model.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/homeassistant/ha_ws.c"
+                            "${CMAKE_CURRENT_LIST_DIR}/../../../main/mqtt/ha_discovery.cpp"
+                            "${CMAKE_CURRENT_LIST_DIR}/../../../main/ota/ota_check.c"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/openhab/openhab_connector.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/openhab/openhab_event_parse.cpp"
                             "${CMAKE_CURRENT_LIST_DIR}/../../../main/openhab/openhab_color.c"

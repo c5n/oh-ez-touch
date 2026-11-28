@@ -227,6 +227,23 @@ const struct config_field_s config_fields[] = {
          60, 5, 86400),
     CHK("mqtt_retain", "Retain published values", mqtt.retain, "mqtt", "retain", 1, 0),
 
+    /* On by default in a Home Assistant build, where it is what puts the
+     * panel's sensors and its firmware update into Home Assistant without
+     * any YAML. Off in an openHAB build: a broker there may well have a Home
+     * Assistant listening too, and a panel that suddenly appears in it is not
+     * what an openHAB installation asked for. Either way MQTT itself is off
+     * until somebody turns it on. */
+    SEC("Home Assistant Discovery", SETTINGS_TAB_MQTT),
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    CHK("mqtt_ha", "Publish discovery and updates", mqtt.ha_discovery, "mqtt", "ha_discovery",
+        1, 0),
+#else
+    CHK("mqtt_ha", "Publish discovery and updates", mqtt.ha_discovery, "mqtt", "ha_discovery",
+        0, 0),
+#endif
+    TXT("mqtt_ha_prefix", "Discovery prefix", mqtt.ha_prefix, "mqtt", "ha_prefix",
+        "homeassistant", 0),
+
     SEC("Sensors", SETTINGS_TAB_SENSORS),
     /* The one two-level path in the table: the file has always nested the
      * BME280 under "sensors", against the day a second chip joins it. */

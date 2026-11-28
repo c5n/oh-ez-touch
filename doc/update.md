@@ -120,6 +120,10 @@ X.Y` pins an older one. A target missing from the release falls back to its
 build directory under `build/`. The source of every image is printed before
 anything is flashed.
 
+The release directory also gets a file `GIT` with the commit the release was
+built from. `--announce` tells the panels about the release after a complete
+build. See [Updates from Home Assistant](#updates-from-home-assistant).
+
 ## Rollout procedure
 
 1. Check that everything is reachable and every image is built. Flash
@@ -147,6 +151,80 @@ sent: yes updates it, skip leaves it for the retry file, abort stops the run.
 ```bash
 ./tools/batchupdate.py -i myOhEzTouchDevices.json
 ```
+
+## Updates from Home Assistant
+
+A panel with **Publish discovery and updates** on has a firmware `update`
+entity in Home Assistant (see
+[Home Assistant discovery](mqtt.md#home-assistant-discovery)). It offers a
+release when a release step has announced one on MQTT. **Install** makes
+the panel fetch the image over HTTP and install it. No PC pushes anything to
+the panel.
+
+### Announcing a release
+
+1. Build the release:
+
+   ```bash
+   ./tools/build_release.py
+   ```
+
+2. Serve the release directory over plain HTTP, from a host the panels
+   reach. The panel has no certificate store, so `https://` is refused:
+
+   ```bash
+   python3 -m http.server -d release/0.97 8000
+   ```
+
+3. Announce it on the broker the panels use:
+
+   ```bash
+   ./tools/release_announce.py --broker mqtt.local --url-base http://host:8000
+   ```
+
+Steps 1 and 3 in one: `./tools/build_release.py --announce mqtt.local
+--url-base http://host:8000`.
+
+`release_announce.py` publishes one retained message per OTA image of the
+release, on `<base topic>/release/<target>/latest`: the version, the commit
+from `GIT`, the target, the URL, the SHA-256 and the size. `--broker` takes
+`host:port`; `--user`, `--password` and `--topic` match the panels' broker
+settings. `-t` announces a subset, `--release X.Y` an older release.
+`--withdraw` clears the announcements: the entities show "up to date" again.
+`--image` with `--target-name`, `--version` and `--url` announces a single
+image outside a release directory, for example a test build.
+
+The release directory must stay served until the panels have updated. Each
+panel downloads its image when somebody presses **Install**, not when the
+release is announced.
+
+### What the panel checks
+
+The panel listens to the announcement of its own target only. It installs
+the image only when all of these are true:
+
+- The announcement names the panel's own target.
+- The announced release is newer than the running firmware (see
+  [The firmware update entity](mqtt.md#the-firmware-update-entity)).
+- The download has the announced size and SHA-256.
+- The image header is for the panel's chip and the application is
+  `oh-ez-touch`.
+- The image contains the target marker of the panel's own target. Every
+  image carries exactly one, with the target name the firmware reports. An
+  image for another board, or for the other connector, has another one. So
+  an install from Home Assistant never changes the board or the connector.
+- ESP-IDF's own image validation accepts it.
+
+If a check fails, the panel aborts the write, keeps running the old firmware
+and shows the reason as the entity's release summary.
+
+An image built before this feature has no target marker. Install it with
+`batchupdate.py` or over a serial port instead.
+
+The install command is as unauthenticated as `/update` and the rest of the
+MQTT interface. Anybody who can publish on the broker can announce a release.
+The SHA-256 then only proves that the download is the announced file. Use
+both on trusted networks only.
 
 ## The minimal recovery firmware
 

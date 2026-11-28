@@ -126,7 +126,13 @@ set(OHEZ_APP_SRCS
     "peripherals/relay.cpp"
     "peripherals/led.cpp"
 
+    "mqtt/ha_discovery.cpp"
+    "mqtt/ohez_discovery.cpp"
     "mqtt/ohez_mqtt.cpp"
+    "mqtt/ohez_update.cpp"
+
+    "ota/ota_check.c"
+    "ota/ota_fetch.cpp"
 
     "ble/ble_beacon.cpp"
     "ble/ble_scan.cpp"
@@ -255,7 +261,7 @@ endif()
 # panel drivers do, and a managed component is registered under
 # <namespace>__<name>. Same code and same API as the in-tree component was.
 set(OHEZ_REQUIRES lvgl lodepng tjpgd ArduinoJson nvs_flash esp_partition esp_http_client
-                  esp_event espressif__mqtt esp_timer)
+                  esp_event espressif__mqtt esp_timer mbedtls)
 if(NOT OHEZ_LINUX)
     # esp_timer is in the shared list for its *header*: it registers
     # headers-only on the linux target, so esp_timer.h is includable there but

@@ -11,6 +11,7 @@ files, and the firmware is built. The images land in release/<version>/:
     <target>/partition-table.bin         |  the set an initial esptool flash
     <target>/ota_data_initial.bin        |  needs
     SHA256SUMS                           checksums of all of the above
+    GIT                                  the commit the release was built from
 
     tools/build_release.py                       # the default hardware targets
     tools/build_release.py --full                # plus the optional ones
@@ -18,6 +19,10 @@ files, and the firmware is built. The images land in release/<version>/:
     tools/build_release.py -t lanbon_ha          # Home Assistant on a board
                                                  # not yet run on a panel
     tools/build_release.py --dirty               # incremental, no cleaning
+    tools/build_release.py --announce mqtt.local --url-base http://host:8000
+                                                 # and tell the panels: the Home
+                                                 # Assistant update entity offers
+                                                 # it (release_announce.py)
 
 On a terminal the run keeps a display on screen: a progress bar, and a
 table of files, durations and sizes that fills in as targets finish.
@@ -423,7 +428,20 @@ def main():
                              "progress display")
     parser.add_argument("--outdir", metavar="DIR",
                         help="release directory (default release/<version>)")
+    parser.add_argument("--announce", metavar="HOST[:PORT]",
+                        help="after a complete build, publish the release's "
+                             "'latest' announcement to this MQTT broker "
+                             "(see release_announce.py); needs --url-base")
+    parser.add_argument("--url-base", metavar="URL",
+                        help="where the release directory will be served, "
+                             "e.g. http://host:8000")
+    parser.add_argument("--topic", default="oheztouch",
+                        help="the panels' base topic for --announce "
+                             "(default %(default)s)")
     args = parser.parse_args()
+
+    if args.announce and not args.url_base:
+        parser.error("--announce needs --url-base")
 
     if shutil.which("idf.py") is None:
         print("error: idf.py is not on the PATH -- run "
@@ -493,12 +511,26 @@ def main():
     (outdir / "SHA256SUMS").write_text(
         "".join("%s  %s\n" % (sums[name], name) for name in sorted(sums)))
 
+    # The commit, for the panels: two builds of one version number from
+    # different commits are different firmware (release_announce.py).
+    git = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+                         capture_output=True, text=True)
+    if git.returncode == 0:
+        (outdir / "GIT").write_text(git.stdout.strip() + "\n")
+
     if display:
         display.stop()
     else:
         print_table(rows)
     print("\nrelease %s complete in %s (wall clock %s)"
           % (version, outdir, format_duration(time.monotonic() - started)))
+
+    if args.announce:
+        # Imported here: an ordinary release build needs no broker.
+        from release_announce import announce_release
+        print("\nannouncing %s on %s" % (version, args.announce))
+        announce_release(outdir, version, args.url_base, args.announce, args.topic,
+                         targets=set(targets))
     return 0
 
 

@@ -54,20 +54,29 @@
  *   <prefix>/relay/<n>/set           switch a relay      -- peripherals/relay.cpp
  *   <prefix>/led/<name>/set          set an LED          -- peripherals/led.cpp
  *   <prefix>/sound/set               play a themed sound -- ui/ui_beep.cpp
+ *   <prefix>/update/install          install the announced release
+ *                                                       -- mqtt/ohez_update.cpp
+ *   <base>/release/<target>/latest   the release step's announcement -- ditto
+ *   <discovery prefix>/status        Home Assistant's birth message
  *
- * Only the first of those is this file's own. The other three are registered
- * by the modules that own what they drive, which is what keeps a pin out of
- * the MQTT client and a broker out of a driver; this file knows only that
- * something asked for `relay/+/set` and wants to be called back on the
- * application's task when one arrives.
+ * The last three only while Home Assistant discovery is on. With it on, the
+ * panel also publishes one retained config per entity under the discovery
+ * prefix -- mqtt/ohez_discovery.cpp says which, and doc/mqtt.md why.
  *
- * The last of them is registered through ohez_mqtt_subscribe_live() instead,
- * and it is the only one: every other topic here carries the current value of
- * something, so a subscriber that missed an update wants the newest one and a
- * retained replay after a reconnect is exactly right. A sound is an event.
- * Replaying one means the panel beeps every time the broker comes back, which
- * is why retained deliveries are dropped for that subtree and only for that
- * subtree -- see ohez_mqtt_subscribe_live().
+ * Only the first and the last of those are this file's own. The others are
+ * registered by the modules that own what they drive, which is what keeps a
+ * pin out of the MQTT client and a broker out of a driver; this file knows
+ * only that something asked for `relay/+/set` and wants to be called back on
+ * the application's task when one arrives.
+ *
+ * The sound and the install command are registered with OHEZ_MQTT_SUB_LIVE,
+ * and they are the only ones: every other topic here carries the current
+ * value of something, so a subscriber that missed an update wants the newest
+ * one and a retained replay after a reconnect is exactly right. A sound is an
+ * event. Replaying one means the panel beeps every time the broker comes
+ * back, which is why retained deliveries are dropped for those subtrees and
+ * only for them -- see ohez_mqtt_subscribe_live(). An install replayed after
+ * every reconnect would be worse than a beep.
  *
  * The config/ half is not a hand-written list. It is config_fields[] -- the
  * same table the web form and the panel's settings screen walk -- so MQTT is a
@@ -111,6 +120,8 @@
 
 #include "config/config_fields.hpp"
 #include "control/backlight_control.hpp"
+#include "mqtt/ha_discovery.hpp"
+#include "mqtt/ohez_discovery.hpp"
 #include "debug.h"
 #include "net/wlan.hpp"
 #include "port/port_net.h"
@@ -162,9 +173,15 @@ static const char *TAG = "ohez_mqtt";
  * and the LEDs subscribing too there are now six more of those to replay. */
 #define MQTT_COMMAND_QUEUE_DEPTH 8
 
-/* How many modules may own a subtree of the command tree. Four are taken:
- * the settings here, the relays, the LEDs and the beeper. */
-#define MQTT_SUBSCRIPTIONS_MAX 6
+/* How many modules may own a subtree of the command tree. Seven are taken:
+ * the settings and Home Assistant's birth message here, the relays, the
+ * LEDs, the beeper, and the release announcement and the install command of
+ * the firmware update (mqtt/ohez_update.cpp). */
+#define MQTT_SUBSCRIPTIONS_MAX 9
+
+/* The roots a subscription can be relative to: `<base>/<hostname>`, `<base>`
+ * and the discovery prefix. */
+#define MQTT_ROOTS 3
 
 /* Half a minute, against esp-mqtt's 120 second default. The broker declares us
  * dead after one and a half of these, and a panel that has silently dropped off
@@ -183,6 +200,22 @@ struct mqtt_command_s
     bool retained; /* the broker replayed this from its store, rather than
                     * somebody publishing it just now -- see
                     * ohez_mqtt_subscribe_live() */
+    uint8_t root;  /* enum ohez_mqtt_root_e the topic is relative to */
+};
+
+/* The same for an OHEZ_MQTT_SUB_WIDE subscription: one slot, because the one
+ * user is a release announcement of a few hundred bytes, and eight of these
+ * in the ordinary queue would cost four kilobytes for nothing.
+ *
+ * Not a queue either: the client's task fills the slot and sets `full`, the
+ * loop's task hands it on and clears `full`. One copy of 600 bytes instead of
+ * three (the queue's storage and a buffer on each side). */
+struct mqtt_wide_s
+{
+    char    topic[MQTT_SUFFIX_MAX];
+    char    value[OHEZ_MQTT_WIDE_MAX];
+    bool    retained;
+    uint8_t root;
 };
 
 /* Who wants which subtree. Read by the client's task on connect and written
@@ -192,7 +225,8 @@ struct mqtt_subscription_s
 {
     const char          *filter;
     ohez_mqtt_command_fn handler;
-    bool                 live_only; /* skip the broker's retained replays */
+    uint8_t              root;  /* enum ohez_mqtt_root_e */
+    uint8_t              flags; /* OHEZ_MQTT_SUB_* */
 };
 
 /* The settings the running client is working from: a snapshot rather than a
@@ -222,7 +256,31 @@ static bool connection_differs(const struct mqtt_applied_s &a, const struct mqtt
            || strcmp(a.mqtt.user, b.mqtt.user) != 0
            || strcmp(a.mqtt.password, b.mqtt.password) != 0
            || strcmp(a.mqtt.topic, b.mqtt.topic) != 0
-           || strcmp(a.general.hostname, b.general.hostname) != 0;
+           || strcmp(a.general.hostname, b.general.hostname) != 0
+           /* Both decide what the client subscribes to. */
+           || a.mqtt.ha_discovery != b.mqtt.ha_discovery
+           || strcmp(a.mqtt.ha_prefix, b.mqtt.ha_prefix) != 0;
+}
+
+/* Whether the panel's discovery configs have to be removed before the client
+ * changes from a to b: discovery switched off, or the configs would move to
+ * other topics. Not for any other change -- removing a config removes the
+ * entity, and with it whatever the user set on it in Home Assistant. MQTT
+ * switched off is not a reason either: the last will makes the entities
+ * unavailable, and they come back as they were. */
+static bool discovery_moves(const struct mqtt_applied_s &a, const struct mqtt_applied_s &b)
+{
+    if (a.mqtt.enabled == false || a.mqtt.ha_discovery == false)
+        return false;
+
+    char node_a[HA_NODE_MAX];
+    char node_b[HA_NODE_MAX];
+
+    ha_node_id(a.general.hostname, node_a, sizeof(node_a));
+    ha_node_id(b.general.hostname, node_b, sizeof(node_b));
+
+    return b.mqtt.ha_discovery == false || strcmp(a.mqtt.ha_prefix, b.mqtt.ha_prefix) != 0
+           || strcmp(node_a, node_b) != 0;
 }
 
 static Config *mqtt_config = NULL;
@@ -234,10 +292,18 @@ static bool                     applied_valid = false;
 static char mqtt_prefix[MQTT_PREFIX_MAX];
 static char mqtt_will_topic[MQTT_TOPIC_MAX];
 
+/* The other two roots: the base topic alone, and the discovery prefix. Both
+ * char[32] in Config. */
+static char mqtt_base[MQTT_PREFIX_MAX];
+static char mqtt_disc[MQTT_PREFIX_MAX];
+
 static struct mqtt_subscription_s mqtt_subs[MQTT_SUBSCRIPTIONS_MAX];
 static size_t                     mqtt_sub_count = 0;
 
 static QueueHandle_t mqtt_commands = NULL;
+
+static struct mqtt_wide_s mqtt_wide;
+static bool               mqtt_wide_full = false; /* __atomic_* only */
 
 /* Set by the settings handler when a command actually changed something, and
  * cleared by the loop once it has saved. A separate flag rather than a return
@@ -308,6 +374,32 @@ static void topics_build(const struct mqtt_applied_s &a)
         strlcpy(mqtt_prefix, "oheztouch", sizeof(mqtt_prefix));
 
     snprintf(mqtt_will_topic, sizeof(mqtt_will_topic), "%s/status", mqtt_prefix);
+
+    strlcpy(mqtt_base, a.mqtt.topic, sizeof(mqtt_base));
+    topic_sanitise(mqtt_base);
+
+    if (mqtt_base[0] == '\0')
+        strlcpy(mqtt_base, "oheztouch", sizeof(mqtt_base));
+
+    strlcpy(mqtt_disc, a.mqtt.ha_prefix, sizeof(mqtt_disc));
+    topic_sanitise(mqtt_disc);
+
+    if (mqtt_disc[0] == '\0')
+        strlcpy(mqtt_disc, "homeassistant", sizeof(mqtt_disc));
+}
+
+/* The topic a root stands for, without a trailing '/'. */
+static const char *root_topic(uint8_t root)
+{
+    switch (root)
+    {
+    case OHEZ_MQTT_ROOT_BASE:
+        return mqtt_base;
+    case OHEZ_MQTT_ROOT_DISCOVERY:
+        return mqtt_disc;
+    default:
+        return mqtt_prefix;
+    }
 }
 
 /* Does this topic match this filter?
@@ -356,7 +448,10 @@ static void subscribe_one(esp_mqtt_client_handle_t client,
 {
     char topic[MQTT_TOPIC_MAX];
 
-    snprintf(topic, sizeof(topic), "%s/%s", mqtt_prefix, sub.filter);
+    if ((sub.flags & OHEZ_MQTT_SUB_DISCOVERY) && applied.mqtt.ha_discovery == false)
+        return;
+
+    snprintf(topic, sizeof(topic), "%s/%s", root_topic(sub.root), sub.filter);
 
     if (esp_mqtt_client_subscribe(client, topic, 0) < 0)
         ESP_LOGW(TAG, "cannot subscribe to %s", topic);
@@ -669,7 +764,6 @@ static void command_enqueue(esp_mqtt_event_handle_t event)
 {
     struct mqtt_command_s cmd;
     char                  topic[MQTT_TOPIC_MAX];
-    size_t                prefix_len = strlen(mqtt_prefix);
     size_t                len;
 
     /* A message split over several events carries its topic only in the first
@@ -692,17 +786,67 @@ static void command_enqueue(esp_mqtt_event_handle_t event)
     memcpy(topic, event->topic, len);
     topic[len] = '\0';
 
-    /* Every subscription is made under the prefix, so this only fails if a
-     * broker sends something that does not match what it was asked for. */
-    if (strncmp(topic, mqtt_prefix, prefix_len) != 0 || topic[prefix_len] != '/')
+    /* Which subscription asked for it decides which root the topic is
+     * relative to. The roots overlap -- the device prefix is under the base
+     * topic -- so the filter has to match too, not only the root. */
+    const struct mqtt_subscription_s *sub = NULL;
+    const char                       *rest = NULL;
+
+    for (size_t i = 0; i < mqtt_sub_count && sub == NULL; i++)
+    {
+        const char *root = root_topic(mqtt_subs[i].root);
+        size_t      root_len = strlen(root);
+
+        if (strncmp(topic, root, root_len) != 0 || topic[root_len] != '/')
+            continue;
+
+        if (topic_matches(mqtt_subs[i].filter, topic + root_len + 1) == false)
+            continue;
+
+        sub = &mqtt_subs[i];
+        rest = topic + root_len + 1;
+    }
+
+    /* This only fails if a broker sends something that does not match what
+     * it was asked for. */
+    if (sub == NULL)
     {
         ESP_LOGW(TAG, "unexpected topic %s", topic);
         return;
     }
 
-    if (strlcpy(cmd.topic, topic + prefix_len + 1, sizeof(cmd.topic)) >= sizeof(cmd.topic))
+    if (strlcpy(cmd.topic, rest, sizeof(cmd.topic)) >= sizeof(cmd.topic))
     {
         ESP_LOGW(TAG, "ignoring an over-long topic %s", topic);
+        return;
+    }
+
+    cmd.root = sub->root;
+
+    if (sub->flags & OHEZ_MQTT_SUB_WIDE)
+    {
+        if (event->data_len >= OHEZ_MQTT_WIDE_MAX)
+        {
+            ESP_LOGW(TAG, "ignoring a %d byte message on %s", event->data_len, topic);
+            return;
+        }
+
+        /* Dropped rather than waited for, like a full queue below. */
+        if (__atomic_load_n(&mqtt_wide_full, __ATOMIC_ACQUIRE))
+        {
+            ESP_LOGW(TAG, "wide slot full, dropped %s", cmd.topic);
+            return;
+        }
+
+        memcpy(mqtt_wide.topic, cmd.topic, sizeof(mqtt_wide.topic));
+        len = (event->data_len > 0) ? (size_t)event->data_len : 0;
+        memcpy(mqtt_wide.value, event->data, len);
+        mqtt_wide.value[len] = '\0';
+        mqtt_wide.retained = event->retain;
+        mqtt_wide.root = cmd.root;
+
+        __atomic_store_n(&mqtt_wide_full, true, __ATOMIC_RELEASE);
+
         return;
     }
 
@@ -821,6 +965,31 @@ static void config_command(const char *topic, const char *value)
  * A message with no handler is logged rather than dropped silently: it means
  * a subscription outlived the module that asked for it, and the symptom
  * otherwise is a topic that does nothing. */
+static void dispatch_one(uint8_t root, const char *topic, const char *value, bool retained)
+{
+    bool handled = false;
+
+    for (size_t i = 0; i < mqtt_sub_count; i++)
+    {
+        if (mqtt_subs[i].root != root || topic_matches(mqtt_subs[i].filter, topic) == false)
+            continue;
+
+        /* Counted as handled either way: somebody owns this topic, and the
+         * "nothing handles" warning below is about a subscription that
+         * outlived its module rather than about a message that module
+         * deliberately ignored. */
+        handled = true;
+
+        if (retained == true && (mqtt_subs[i].flags & OHEZ_MQTT_SUB_LIVE))
+            continue;
+
+        mqtt_subs[i].handler(topic, value);
+    }
+
+    if (handled == false)
+        ESP_LOGW(TAG, "nothing handles %s", topic);
+}
+
 static void commands_dispatch(void)
 {
     struct mqtt_command_s cmd;
@@ -829,29 +998,26 @@ static void commands_dispatch(void)
         return;
 
     while (xQueueReceive(mqtt_commands, &cmd, 0) == pdTRUE)
+        dispatch_one(cmd.root, cmd.topic, cmd.value, cmd.retained);
+
+    /* Handed on from the slot itself; the client's task does not touch it
+     * until `full` is cleared. */
+    if (__atomic_load_n(&mqtt_wide_full, __ATOMIC_ACQUIRE))
     {
-        bool handled = false;
-
-        for (size_t i = 0; i < mqtt_sub_count; i++)
-        {
-            if (topic_matches(mqtt_subs[i].filter, cmd.topic) == false)
-                continue;
-
-            /* Counted as handled either way: somebody owns this topic, and the
-             * "nothing handles" warning below is about a subscription that
-             * outlived its module rather than about a message that module
-             * deliberately ignored. */
-            handled = true;
-
-            if (cmd.retained == true && mqtt_subs[i].live_only == true)
-                continue;
-
-            mqtt_subs[i].handler(cmd.topic, cmd.value);
-        }
-
-        if (handled == false)
-            ESP_LOGW(TAG, "nothing handles %s", cmd.topic);
+        dispatch_one(mqtt_wide.root, mqtt_wide.topic, mqtt_wide.value, mqtt_wide.retained);
+        __atomic_store_n(&mqtt_wide_full, false, __ATOMIC_RELEASE);
     }
+}
+
+/* `<discovery prefix>/status`: Home Assistant's birth message. Home Assistant
+ * publishes `online` when it starts, and a device is expected to publish its
+ * configs and states again: a state that was not retained is lost otherwise. */
+static void ha_status_command(const char *topic, const char *value)
+{
+    (void)topic;
+
+    if (strcasecmp(value, "online") == 0 && mqtt_online == true)
+        mqtt_announce_pending = true;
 }
 
 /* ------------------------------------------------------------------- events */
@@ -994,6 +1160,11 @@ static void reconfigure(Config &config)
 
     bool restart = (applied_valid == false) || connection_differs(applied, wanted);
 
+    /* Before the client stops and the snapshot is overwritten: the configs
+     * are removed from the topics the old settings put them on. */
+    if (applied_valid == true && mqtt_online == true && discovery_moves(applied, wanted))
+        ohez_discovery_remove();
+
     /* Before the snapshot is overwritten: the goodbye is published with the
      * prefix and the retain flag the connection was made with. */
     if (restart == true)
@@ -1028,7 +1199,8 @@ static void reconfigure(Config &config)
 
 /* ---------------------------------------------------------------------- API */
 
-static bool subscribe_add(const char *filter, ohez_mqtt_command_fn handler, bool live_only)
+static bool subscribe_add(enum ohez_mqtt_root_e root, const char *filter,
+                          ohez_mqtt_command_fn handler, unsigned flags)
 {
     if (filter == NULL || handler == NULL)
         return false;
@@ -1041,7 +1213,8 @@ static bool subscribe_add(const char *filter, ohez_mqtt_command_fn handler, bool
 
     mqtt_subs[mqtt_sub_count].filter = filter;
     mqtt_subs[mqtt_sub_count].handler = handler;
-    mqtt_subs[mqtt_sub_count].live_only = live_only;
+    mqtt_subs[mqtt_sub_count].root = (uint8_t)root;
+    mqtt_subs[mqtt_sub_count].flags = (uint8_t)flags;
     mqtt_sub_count++;
 
     /* Registrations all happen during setup, before there is a client. This
@@ -1055,12 +1228,61 @@ static bool subscribe_add(const char *filter, ohez_mqtt_command_fn handler, bool
 
 bool ohez_mqtt_subscribe(const char *filter, ohez_mqtt_command_fn handler)
 {
-    return subscribe_add(filter, handler, false);
+    return subscribe_add(OHEZ_MQTT_ROOT_DEVICE, filter, handler, 0);
 }
 
 bool ohez_mqtt_subscribe_live(const char *filter, ohez_mqtt_command_fn handler)
 {
-    return subscribe_add(filter, handler, true);
+    return subscribe_add(OHEZ_MQTT_ROOT_DEVICE, filter, handler, OHEZ_MQTT_SUB_LIVE);
+}
+
+bool ohez_mqtt_subscribe_at(enum ohez_mqtt_root_e root, const char *filter,
+                            ohez_mqtt_command_fn handler, unsigned flags)
+{
+    return subscribe_add(root, filter, handler, flags);
+}
+
+bool ohez_mqtt_publish_topic(const char *topic, const char *value, bool retain)
+{
+    if (mqtt_client == NULL || mqtt_online == false)
+        return false;
+
+#if CONFIG_OHEZ_DEBUG_MQTT
+    printf("ohez_mqtt: %s = %s\r\n", topic, value);
+#endif
+
+    if (esp_mqtt_client_publish(mqtt_client, topic, value, 0, 0, retain ? 1 : 0) < 0)
+    {
+        ESP_LOGW(TAG, "cannot publish %s", topic);
+        return false;
+    }
+
+    return true;
+}
+
+const char *ohez_mqtt_prefix(void)
+{
+    return mqtt_prefix;
+}
+
+const char *ohez_mqtt_hostname(void)
+{
+    return applied.general.hostname;
+}
+
+bool ohez_mqtt_discovery_enabled(void)
+{
+    return applied_valid == true && applied.mqtt.ha_discovery == true;
+}
+
+const char *ohez_mqtt_discovery_prefix(void)
+{
+    return mqtt_disc;
+}
+
+void ohez_mqtt_stop(void)
+{
+    client_stop();
 }
 
 void ohez_mqtt_setup(Config *config)
@@ -1083,6 +1305,14 @@ void ohez_mqtt_setup(Config *config)
      * LEDs up before the client, because a subscription registered after the
      * connect event would not reach the broker until the next reconnect. */
     ohez_mqtt_subscribe("config/+/set", config_command);
+
+    /* Only while discovery is on: without it nothing here is Home
+     * Assistant's to ask for again. */
+    ohez_mqtt_subscribe_at(OHEZ_MQTT_ROOT_DISCOVERY, "status", ha_status_command,
+                           OHEZ_MQTT_SUB_DISCOVERY);
+
+    /* The firmware update entity's two subscriptions. */
+    ohez_discovery_setup(config);
 
     /* Connecting is left to the first loop, which main.cpp only reaches with
      * the link up. Starting here would mean a name resolution failure per
@@ -1149,6 +1379,11 @@ void ohez_mqtt_loop(Config &config)
         publish_config(config.item);
         config.unlock();
 
+        /* After the status topic said "online": a config Home Assistant
+         * reads names that topic as its availability. */
+        if (applied.mqtt.ha_discovery == true)
+            ohez_discovery_announce();
+
         /* Straight away rather than a minute from now: a subscriber that has
          * just seen "online" appear should not have to wait for the first
          * uptime. */
@@ -1169,4 +1404,9 @@ void ohez_mqtt_loop(Config &config)
      * minute late is no answer. Publishes only what moved -- see
      * publish_ui_state(). */
     publish_ui_state(false);
+
+    /* The progress of a firmware install, which is as much an edge as the
+     * backlight is. */
+    if (applied.mqtt.ha_discovery == true)
+        ohez_discovery_loop();
 }

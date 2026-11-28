@@ -133,4 +133,66 @@ bool ohez_mqtt_subscribe(const char *filter, ohez_mqtt_command_fn handler);
  */
 bool ohez_mqtt_subscribe_live(const char *filter, ohez_mqtt_command_fn handler);
 
+/** What a filter given to ohez_mqtt_subscribe_at() is relative to. */
+enum ohez_mqtt_root_e
+{
+    OHEZ_MQTT_ROOT_DEVICE = 0, /**< `<base topic>/<hostname>`, like everything above */
+    OHEZ_MQTT_ROOT_BASE,       /**< `<base topic>`: what all panels share */
+    OHEZ_MQTT_ROOT_DISCOVERY,  /**< the Home Assistant discovery prefix */
+};
+
+/** Skip the broker's retained replays -- see ohez_mqtt_subscribe_live(). */
+#define OHEZ_MQTT_SUB_LIVE 0x01u
+
+/** The payload may be up to OHEZ_MQTT_WIDE_MAX - 1 bytes instead of 79. Such
+ * messages wait in a slot of their own, one at a time: a second one that
+ * arrives before the loop has taken the first is dropped. For a document,
+ * not for a stream. */
+#define OHEZ_MQTT_SUB_WIDE 0x02u
+
+/** Subscribe only while Home Assistant discovery is on. */
+#define OHEZ_MQTT_SUB_DISCOVERY 0x04u
+
+/** The payload limit of an OHEZ_MQTT_SUB_WIDE subscription, with the NUL. */
+#define OHEZ_MQTT_WIDE_MAX 512
+
+/**
+ * ohez_mqtt_subscribe(), relative to another root and with OHEZ_MQTT_SUB_*
+ * flags. The handler gets the topic relative to that root.
+ */
+bool ohez_mqtt_subscribe_at(enum ohez_mqtt_root_e root, const char *filter,
+                            ohez_mqtt_command_fn handler, unsigned flags);
+
+/**
+ * Publish to a whole topic, not one under the device prefix.
+ *
+ * For the discovery configs, which live under the discovery prefix. Retained
+ * when `retain` says so, whatever the setting says: a discovery config must
+ * be retained, or Home Assistant forgets the panel when it restarts.
+ *
+ * @return false when there is no connection.
+ */
+bool ohez_mqtt_publish_topic(const char *topic, const char *value, bool retain);
+
+/** The device prefix of the running client, `<base topic>/<hostname>`. */
+const char *ohez_mqtt_prefix(void);
+
+/** The hostname the running client was started with. */
+const char *ohez_mqtt_hostname(void);
+
+/** Whether Home Assistant discovery is on for the running client. */
+bool ohez_mqtt_discovery_enabled(void);
+
+/** The discovery prefix the running client was started with, sanitised. */
+const char *ohez_mqtt_discovery_prefix(void);
+
+/**
+ * Say goodbye and disconnect, before a restart.
+ *
+ * Publishes `offline` on the status topic the way switching MQTT off does,
+ * so the panel's entities go unavailable at once rather than when the broker
+ * times the connection out. Call from the loop's task.
+ */
+void ohez_mqtt_stop(void);
+
 #endif // OHEZ_MQTT_HPP

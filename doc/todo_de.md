@@ -52,7 +52,8 @@
 - [x] ui, mqtt: LCARS-Klänge überarbeiten, einen Türklingelton hinzufügen, den nur ein Broker auslösen kann, und MQTT das Abspielen beliebiger Klänge ermöglichen. Siehe [Einen Klang abspielen](mqtt_de.md#einen-klang-abspielen).
 - [x] control, ui: Eine dreißigsekündige Demonstrationsmelodie über eine Demo-Schaltfläche auf der Audio-Einstellungsseite hinzufügen. Siehe [Die Demonstrationsmelodie](beeper_de.md#die-demonstrationsmelodie).
 - [ ] mqtt: TLS unterstützen. `CONFIG_MQTT_TRANSPORT_SSL` ist ausgeschaltet, und der Client verwendet unverschlüsseltes TCP.
-- [ ] mqtt: Discovery nach dem Vorbild von Home Assistant, damit Topics nicht von Hand verbunden werden müssen.
+- [x] mqtt: Discovery nach dem Vorbild von Home Assistant, damit Topics nicht von Hand verbunden werden müssen. Siehe [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery).
+- [x] mqtt, ota: Ein Firmware-Update aus Home Assistant installieren: eine `update`-Entität pro Bedienfeld, gespeist von einer Release-Ankündigung über MQTT. Siehe [Updates aus Home Assistant](update_de.md#updates-aus-home-assistant).
 - [x] ble: BLE-Beacons erfassen und über MQTT veröffentlichen. Siehe [Bluetooth-LE-Beacons](ble_de.md).
 - [ ] ble: Beacons in Reichweite auf dem Panel anzeigen. Die Tabelle ist vorhanden, aber es wird noch nichts gezeichnet.
 - [ ] ble: Der BLE-Scan läuft auf einem ArduiTouch (aktiver Scan, alle 30 s), aber kein Tag war in Reichweite: `ble/count` blieb 0. Die Parser sind anhand der Formatspezifikationen geprüft, nicht anhand eines echten Tags.

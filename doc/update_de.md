@@ -127,6 +127,11 @@ Das Update-Tool verwendet standardmäßig Images aus dem neuesten Release. Mit
 Release fehlt, wird auf dessen Build-Verzeichnis unter `build/` zurückgegriffen.
 Vor dem Flashen wird die Quelle jedes Images ausgegeben.
 
+Das Release-Verzeichnis bekommt außerdem eine Datei `GIT` mit dem Commit, aus
+dem das Release gebaut wurde. `--announce` teilt den Bedienfeldern das Release
+nach einem vollständigen Build mit. Siehe
+[Updates aus Home Assistant](#updates-aus-home-assistant).
+
 ## Ablauf der Aktualisierung
 
 1. Prüfen Sie, ob alle Geräte erreichbar und alle Images gebaut sind. Es wird
@@ -155,6 +160,85 @@ Retry-Datei aus, „abort“ beendet den Lauf.
 ```bash
 ./tools/batchupdate.py -i myOhEzTouchDevices.json
 ```
+
+## Updates aus Home Assistant
+
+Ein Bedienfeld mit eingeschaltetem **Discovery und Updates veröffentlichen**
+hat in Home Assistant eine Firmware-`update`-Entität (siehe
+[Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery)). Sie bietet
+ein Release an, sobald ein Release-Schritt es über MQTT angekündigt hat.
+**Installieren** lässt das Bedienfeld das Image über HTTP holen und
+installieren. Kein PC schiebt etwas auf das Bedienfeld.
+
+### Ein Release ankündigen
+
+1. Das Release bauen:
+
+   ```bash
+   ./tools/build_release.py
+   ```
+
+2. Das Release-Verzeichnis über reines HTTP bereitstellen, von einem Rechner,
+   den die Bedienfelder erreichen. Das Bedienfeld hat keinen
+   Zertifikatsspeicher, deshalb wird `https://` abgelehnt:
+
+   ```bash
+   python3 -m http.server -d release/0.97 8000
+   ```
+
+3. Das Release auf dem Broker der Bedienfelder ankündigen:
+
+   ```bash
+   ./tools/release_announce.py --broker mqtt.local --url-base http://host:8000
+   ```
+
+Schritt 1 und 3 in einem: `./tools/build_release.py --announce mqtt.local
+--url-base http://host:8000`.
+
+`release_announce.py` veröffentlicht pro OTA-Image des Releases eine
+beibehaltene Nachricht auf `<base topic>/release/<target>/latest`: Version,
+Commit aus `GIT`, Target, URL, SHA-256 und Größe. `--broker` nimmt
+`host:port`; `--user`, `--password` und `--topic` entsprechen den
+Broker-Einstellungen der Bedienfelder. `-t` kündigt eine Teilmenge an,
+`--release X.Y` ein älteres Release. `--withdraw` löscht die Ankündigungen:
+Die Entitäten zeigen wieder „aktuell“. `--image` mit `--target-name`,
+`--version` und `--url` kündigt ein einzelnes Image außerhalb eines
+Release-Verzeichnisses an, zum Beispiel einen Test-Build.
+
+Das Release-Verzeichnis muss bereitgestellt bleiben, bis die Bedienfelder
+aktualisiert sind. Jedes Bedienfeld lädt sein Image, wenn jemand
+**Installieren** drückt, nicht wenn das Release angekündigt wird.
+
+### Was das Bedienfeld prüft
+
+Das Bedienfeld hört nur auf die Ankündigung seines eigenen Targets. Es
+installiert das Image nur, wenn alles Folgende zutrifft:
+
+- Die Ankündigung nennt das eigene Target des Bedienfelds.
+- Das angekündigte Release ist neuer als die laufende Firmware (siehe
+  [Die Firmware-Update-Entität](mqtt_de.md#die-firmware-update-entität)).
+- Der Download hat die angekündigte Größe und den angekündigten SHA-256.
+- Der Image-Header passt zum Chip des Bedienfelds, und die Anwendung ist
+  `oh-ez-touch`.
+- Das Image enthält die Target-Markierung des eigenen Targets. Jedes Image
+  trägt genau eine, mit dem Target-Namen, den die Firmware meldet. Ein Image
+  für ein anderes Board oder den anderen Connector hat eine andere. Eine
+  Installation aus Home Assistant wechselt deshalb nie Board oder Connector.
+- Die Image-Prüfung von ESP-IDF akzeptiert es.
+
+Schlägt eine Prüfung fehl, bricht das Bedienfeld das Schreiben ab, läuft mit
+der alten Firmware weiter und zeigt den Grund als Release-Zusammenfassung
+der Entität.
+
+Ein Image, das vor dieser Funktion gebaut wurde, hat keine Target-Markierung.
+Installieren Sie es stattdessen mit `batchupdate.py` oder über eine serielle
+Schnittstelle.
+
+Der Installationsbefehl ist so wenig authentifiziert wie `/update` und der
+Rest der MQTT-Schnittstelle. Wer auf dem Broker veröffentlichen kann, kann ein
+Release ankündigen. Der SHA-256 beweist dann nur, dass der Download die
+angekündigte Datei ist. Verwenden Sie beides nur in vertrauenswürdigen
+Netzwerken.
 
 ## Die minimale Wiederherstellungs-Firmware
 

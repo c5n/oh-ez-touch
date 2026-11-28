@@ -39,6 +39,11 @@ es keine Konfiguration, und das Panel meldet im Log „Home Assistant has no
 configuration for dashboard“. Ein eigenes kleines Dashboard für das Panel ist
 in jedem Fall zu empfehlen.
 
+Das Panel selbst erscheint in Home Assistant als Gerät mit seinen Sensoren,
+Relais, LEDs, dem Beeper und einer Firmware-Update-Entität, wenn MQTT an ist
+und die MQTT-Integration von Home Assistant denselben Broker verwendet. Siehe
+[Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery).
+
 ### Ein Panel von openHAB auf Home Assistant umstellen oder zurück
 
 Ein Panel speichert seine Einstellungen in `config.json`. Ein
