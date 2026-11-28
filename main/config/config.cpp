@@ -158,7 +158,9 @@ static const struct
     {"OHEZ_MQTT_HOST", "mqtt_host"},
     {"OHEZ_MQTT_PORT", "mqtt_port"},
     {"OHEZ_MQTT_TOPIC", "mqtt_topic"},
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
     {"OHEZ_MQTT_DISCOVERY", "mqtt_ha"},
+#endif
 };
 
 static void config_apply_env_overrides(config_item_t &item)

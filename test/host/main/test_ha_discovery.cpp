@@ -48,6 +48,38 @@ static void test_node_id(void)
     TEST_ASSERT_EQUAL_STRING("abcd", small);
 }
 
+static void test_node_from_mac(void)
+{
+    char out[HA_NODE_MAX];
+
+    /* The MAC decides, the hostname does not: a renamed panel keeps its
+     * entities. */
+    ha_node_from_mac("24:6F:28:A1:B2:C3", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("oheztouch_246f28a1b2c3", out);
+
+    ha_node_from_mac("24:6f:28:a1:b2:c3", "renamed", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("oheztouch_246f28a1b2c3", out);
+
+    /* No usable MAC: the hostname. */
+    ha_node_from_mac("", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+
+    ha_node_from_mac(NULL, "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+
+    ha_node_from_mac("00:00:00:00:00:00", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+
+    ha_node_from_mac("24:6f:28:a1:b2", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+
+    ha_node_from_mac("24:6f:28:a1:b2:c3:d4", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+
+    ha_node_from_mac("zz:6f:28:a1:b2:c3", "panel-1", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("panel-1", out);
+}
+
 static void test_config_topic(void)
 {
     char out[96];
@@ -102,7 +134,7 @@ static void test_config_sensor(void)
     TEST_ASSERT_TRUE(doc["cmd_t"].isNull());
     TEST_ASSERT_TRUE(doc["ent_cat"].isNull());
 
-    TEST_ASSERT_EQUAL_STRING("oheztouch_panel-1", doc["dev"]["ids"][0]);
+    TEST_ASSERT_EQUAL_STRING("panel-1", doc["dev"]["ids"][0]);
     TEST_ASSERT_EQUAL_STRING("panel-1", doc["dev"]["name"]);
     TEST_ASSERT_EQUAL_STRING("ArduiTouch-HA", doc["dev"]["mdl"]);
     TEST_ASSERT_EQUAL_STRING("0.96 (23e865d)", doc["dev"]["sw"]);
@@ -231,6 +263,12 @@ static void test_release_parse_rejects(void)
         /* no target */
         "{\"version\":\"0.97\",\"url\":\"http://h/x.bin\",\"sha256\":"
         "\"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\"}",
+        /* a blank in the URL */
+        "{\"version\":\"0.97\",\"target\":\"X\",\"url\":\"http://h/x y.bin\",\"sha256\":"
+        "\"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\"}",
+        /* CR LF in the URL */
+        "{\"version\":\"0.97\",\"target\":\"X\",\"url\":\"http://h/x.bin\\r\\nX: y\",\"sha256\":"
+        "\"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\"}",
     };
 
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
@@ -249,6 +287,25 @@ static void test_release_parse_rejects(void)
     TEST_ASSERT_TRUE(ha_release_parse(minimal, strlen(minimal), &rel));
     TEST_ASSERT_EQUAL_STRING("", rel.git);
     TEST_ASSERT_EQUAL_UINT32(0, rel.size);
+
+    /* A commit shorter than git's own abbreviation, or not hex, is left
+     * out: "2" would match every running commit that starts with a 2. The
+     * size must be a number. */
+    const char *odd[] = {
+        "{\"version\":\"1.2\",\"git\":\"2\",\"size\":\"12\",\"target\":\"X\",\"url\":"
+        "\"http://h/x.bin\",\"sha256\":\"00112233445566778899aabbccddeeff0011223344556677"
+        "8899aabbccddeeff\"}",
+        "{\"version\":\"1.2\",\"git\":\"23e865g\",\"size\":-5,\"target\":\"X\",\"url\":"
+        "\"http://h/x.bin\",\"sha256\":\"00112233445566778899aabbccddeeff0011223344556677"
+        "8899aabbccddeeff\"}",
+    };
+
+    for (size_t i = 0; i < sizeof(odd) / sizeof(odd[0]); i++)
+    {
+        TEST_ASSERT_TRUE(ha_release_parse(odd[i], strlen(odd[i]), &rel));
+        TEST_ASSERT_EQUAL_STRING("", rel.git);
+        TEST_ASSERT_EQUAL_UINT32(0, rel.size);
+    }
 }
 
 static void test_release_compare(void)
@@ -372,6 +429,28 @@ static void test_marker_stream(void)
     TEST_ASSERT_TRUE(ota_marker_found(&m));
 }
 
+/* The marker across the head (the first OTA_IMAGE_HEAD_LEN bytes, read and
+ * checked on their own) and the first chunk after it. */
+static void test_marker_across_head(void)
+{
+    const char         *needle = OTA_TARGET_MARKER("CYD-HA");
+    size_t              len = strlen(needle);
+    struct ota_marker_s m;
+    uint8_t             image[OTA_IMAGE_HEAD_LEN + 1024];
+
+    for (size_t at = OTA_IMAGE_HEAD_LEN - len + 1; at < OTA_IMAGE_HEAD_LEN; at++)
+    {
+        memset(image, 0, sizeof(image));
+        memcpy(image + at, needle, len);
+
+        TEST_ASSERT_TRUE(ota_marker_init(&m, needle, len));
+        ota_marker_feed(&m, image, OTA_IMAGE_HEAD_LEN);
+        TEST_ASSERT_FALSE(ota_marker_found(&m));
+        ota_marker_feed(&m, image + OTA_IMAGE_HEAD_LEN, 1024);
+        TEST_ASSERT_TRUE(ota_marker_found(&m));
+    }
+}
+
 static void test_marker_other_target(void)
 {
     struct ota_marker_s m;
@@ -462,6 +541,7 @@ static void test_image_head(void)
 void test_ha_discovery_run(void)
 {
     RUN_TEST(test_node_id);
+    RUN_TEST(test_node_from_mac);
     RUN_TEST(test_config_topic);
     RUN_TEST(test_version_label);
     RUN_TEST(test_config_sensor);
@@ -474,6 +554,7 @@ void test_ha_discovery_run(void)
     RUN_TEST(test_version_parse);
     RUN_TEST(test_update_state);
     RUN_TEST(test_marker_stream);
+    RUN_TEST(test_marker_across_head);
     RUN_TEST(test_marker_other_target);
     RUN_TEST(test_marker_overlap);
     RUN_TEST(test_image_head);

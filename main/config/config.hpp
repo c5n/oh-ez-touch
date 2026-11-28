@@ -149,12 +149,15 @@ public:
              * nothing; see config_fields.cpp for the value. */
             int  interval;
             bool retain;
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
             /* Publish Home Assistant MQTT discovery configs, and offer the
-             * firmware update entity. See mqtt/ohez_discovery.cpp. */
+             * firmware update entity. See mqtt/ohez_discovery.cpp. A Home
+             * Assistant build only: an openHAB build cannot switch it on. */
             bool ha_discovery;
             /* Home Assistant's discovery prefix, "homeassistant" unless
              * somebody changed it in the MQTT integration. */
             char ha_prefix[32];
+#endif
         } mqtt;
         struct
         {

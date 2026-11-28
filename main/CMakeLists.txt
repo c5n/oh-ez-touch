@@ -126,13 +126,7 @@ set(OHEZ_APP_SRCS
     "peripherals/relay.cpp"
     "peripherals/led.cpp"
 
-    "mqtt/ha_discovery.cpp"
-    "mqtt/ohez_discovery.cpp"
     "mqtt/ohez_mqtt.cpp"
-    "mqtt/ohez_update.cpp"
-
-    "ota/ota_check.c"
-    "ota/ota_fetch.cpp"
 
     "ble/ble_beacon.cpp"
     "ble/ble_scan.cpp"
@@ -164,11 +158,23 @@ set(OHEZ_APP_SRCS
 # takes the openHAB list. It only computes the REQUIRES graph, which is the
 # same for both connectors. The simulator's offline fixtures are openHAB
 # sitemaps and openHAB icons, so they belong to that connector.
+#
+# Home Assistant MQTT discovery and the firmware update it offers come with
+# the Home Assistant connector and with nothing else: an openHAB build has no
+# setting for them and no memory spent on them (mqtt/ohez_discovery.hpp).
 if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
     set(OHEZ_CONNECTOR_SRCS
         "homeassistant/connector_ha.cpp"
         "homeassistant/ha_model.cpp"
-        "homeassistant/ha_ws.c")
+        "homeassistant/ha_ws.c"
+
+        "mqtt/ha_discovery.cpp"
+        "mqtt/ohez_discovery.cpp"
+        "mqtt/ohez_update.cpp"
+
+        "ota/ota_check.c"
+        "ota/ota_fetch.cpp"
+        "ota/ota_guard.cpp")
 else()
     set(OHEZ_CONNECTOR_SRCS
         "openhab/connector_openhab.cpp"

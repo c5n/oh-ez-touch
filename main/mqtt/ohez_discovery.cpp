@@ -36,6 +36,7 @@
 #include "version.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -49,23 +50,40 @@ static const char *TAG = "ohez_discovery";
 
 static Config *disc_config = NULL;
 
-/* The device, as all configs of one announcement share it. */
+/* What the last announcement was built from, as a hash: an announcement after
+ * a save of the settings is skipped when it would publish the same configs
+ * again (see ohez_discovery_announce()). 0: none in this session. */
+static uint32_t announced_hash = 0;
+
+/* The device, as all configs of one announcement share it. `payload` is on
+ * the heap for the length of one walk: the configs are built one at a time,
+ * and 768 bytes of .bss would be held for good on a panel whose heap is the
+ * scarcest thing it has. */
 struct disc_ctx_s
 {
     char               node[HA_NODE_MAX];
     char               sw[32];
     char               url[32];
     struct ha_device_s dev;
+    char              *payload;
 };
+
+void ohez_discovery_node(const char *hostname, char *out, size_t size)
+{
+    port_net_info_t net;
+
+    port_net_info(&net);
+    ha_node_from_mac(net.mac, hostname, out, size);
+}
 
 static void ctx_build(struct disc_ctx_s *c)
 {
     port_net_info_t net;
 
-    ha_node_id(ohez_mqtt_hostname(), c->node, sizeof(c->node));
+    port_net_info(&net);
+    ha_node_from_mac(net.mac, ohez_mqtt_hostname(), c->node, sizeof(c->node));
     ha_version_label(c->sw, sizeof(c->sw), VERSION_MAJOR, VERSION_MINOR, VERSION_GIT_HASH);
 
-    port_net_info(&net);
     snprintf(c->url, sizeof(c->url), "http://%s/", net.ip);
 
     c->dev.node = c->node;
@@ -81,10 +99,6 @@ static void publish_entity(const struct disc_ctx_s *c, const struct ha_entity_s 
                            bool present)
 {
     char topic[128];
-
-    /* Static rather than on the loop task's stack, which is 8 KB for
-     * everything the panel draws. Only that task gets here. */
-    static char payload[HA_CONFIG_MAX];
 
     if (ha_config_topic(topic, sizeof(topic), ohez_mqtt_discovery_prefix(), ent->component,
                         c->node, ent->object)
@@ -102,14 +116,14 @@ static void publish_entity(const struct disc_ctx_s *c, const struct ha_entity_s 
         return;
     }
 
-    if (ha_config_payload(payload, sizeof(payload), &c->dev, ent) == false)
+    if (ha_config_payload(c->payload, HA_CONFIG_MAX, &c->dev, ent) == false)
     {
         ESP_LOGW(TAG, "config of %s does not fit %u bytes", ent->object,
-                 (unsigned)sizeof(payload));
+                 (unsigned)HA_CONFIG_MAX);
         return;
     }
 
-    ohez_mqtt_publish_topic(topic, payload, true);
+    ohez_mqtt_publish_topic(topic, c->payload, true);
 }
 
 /* The entities with a fixed name. `has` is filled in per announcement. */
@@ -150,8 +164,20 @@ static const struct ha_entity_s fixed_entities[E_FIXED_COUNT] = {
      NULL},
 };
 
-/* The entities, published (`remove` false) or removed. */
-static void walk(bool remove)
+/* FNV-1a, for announced_hash. */
+static uint32_t hash_add(uint32_t h, const char *s)
+{
+    for (; *s != '\0'; s++)
+        h = (h ^ (uint8_t)*s) * 16777619u;
+
+    return (h ^ 0xff) * 16777619u;
+}
+
+/* The entities, published (`remove` false) or removed. With `force` false, an
+ * announcement whose inputs hash to announced_hash is skipped.
+ *
+ * @return false when nothing was published: skipped, or no memory. */
+static bool walk(bool remove, bool force)
 {
     struct disc_ctx_s c;
     bool              has[E_FIXED_COUNT];
@@ -188,6 +214,33 @@ static void walk(bool remove)
     has[E_UPTIME] = true;
     has[E_CHIME] = buzzer;
     has[E_SOUND] = buzzer;
+
+    /* Everything a config is made of that can change while the firmware
+     * runs: the node, the prefix in "~", the address in the device block,
+     * the discovery prefix and which entities there are. */
+    uint32_t h = 2166136261u;
+
+    h = hash_add(h, c.node);
+    h = hash_add(h, c.dev.prefix);
+    h = hash_add(h, c.url);
+    h = hash_add(h, ohez_mqtt_discovery_prefix());
+
+    for (int i = 0; i < E_FIXED_COUNT; i++)
+        h = hash_add(h, has[i] ? "1" : "0");
+
+    if (h == 0)
+        h = 1;
+
+    if (remove == false && force == false && h == announced_hash)
+        return false;
+
+    c.payload = (char *)malloc(HA_CONFIG_MAX);
+
+    if (c.payload == NULL)
+    {
+        ESP_LOGE(TAG, "no memory for a config; not published");
+        return false;
+    }
 
     for (int i = 0; i < E_FIXED_COUNT; i++)
         publish_entity(&c, &fixed_entities[i], remove == false && has[i]);
@@ -244,6 +297,12 @@ static void walk(bool remove)
 
     ohez_update_entity(&update);
     publish_entity(&c, &update, remove == false);
+
+    free(c.payload);
+
+    announced_hash = remove ? 0 : h;
+
+    return true;
 }
 
 void ohez_discovery_setup(Config *config)
@@ -253,17 +312,23 @@ void ohez_discovery_setup(Config *config)
     ohez_update_setup();
 }
 
-void ohez_discovery_announce(void)
+void ohez_discovery_announce(bool force)
 {
-    walk(false);
-    ohez_update_publish_state();
+    /* The state is cheap and may have changed on its own (a release was
+     * announced while the broker was away), so it goes out either way. */
+    if (walk(false, force))
+        ESP_LOGI(TAG, "configs published under %s", ohez_mqtt_discovery_prefix());
 
-    ESP_LOGI(TAG, "configs published under %s", ohez_mqtt_discovery_prefix());
+    ohez_update_publish_state();
 }
 
 void ohez_discovery_remove(void)
 {
-    walk(true);
+    walk(true, true);
+
+    /* The entity's state too: it is retained when the setting says so, and
+     * nothing would ever replace it. */
+    ohez_mqtt_clear_value("update/state");
 
     ESP_LOGI(TAG, "configs removed from %s", ohez_mqtt_discovery_prefix());
 }

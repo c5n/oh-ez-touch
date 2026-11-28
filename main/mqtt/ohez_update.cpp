@@ -20,6 +20,7 @@
 #include "version.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -47,8 +48,10 @@ static const char install_filter[] = "update/install";
  * the restart. */
 #define UPDATE_RESTART_DELAY_MS 1500
 
-static struct ha_release_s release;
-static bool                release_valid = false;
+/* On the heap once the first announcement arrives: a panel that never gets
+ * one does not hold 330 bytes for it. */
+static struct ha_release_s *release = NULL;
+static bool                 release_valid = false;
 
 /* The last failure, shown as the release summary until the next attempt. */
 static char last_error[80];
@@ -67,7 +70,7 @@ static void installed_label(char *out, size_t size)
 static bool release_offered(void)
 {
     return release_valid
-           && ha_release_compare(&release, VERSION_MAJOR, VERSION_MINOR, VERSION_GIT_HASH)
+           && ha_release_compare(release, VERSION_MAJOR, VERSION_MINOR, VERSION_GIT_HASH)
                   == HA_RELEASE_NEWER;
 }
 
@@ -90,7 +93,7 @@ static void publish_state(int percent)
 
     if (release_offered())
     {
-        ha_version_label(latest, sizeof(latest), release.major, release.minor, release.git);
+        ha_version_label(latest, sizeof(latest), release->major, release->minor, release->git);
         st.latest = latest;
     }
 
@@ -144,13 +147,22 @@ static void release_command(const char *topic, const char *value)
     else
     {
         /* Another image: the last failure was about the one before. */
-        if (release_valid == false || memcmp(rel.sha256, release.sha256, sizeof(rel.sha256)) != 0)
+        if (release == NULL)
+            release = (struct ha_release_s *)malloc(sizeof(*release));
+
+        if (release == NULL)
+        {
+            ESP_LOGE(TAG, "no memory for the release announcement");
+            return;
+        }
+
+        if (release_valid == false || memcmp(rel.sha256, release->sha256, sizeof(rel.sha256)) != 0)
             last_error[0] = '\0';
 
-        memcpy(&release, &rel, sizeof(release));
+        memcpy(release, &rel, sizeof(*release));
         release_valid = true;
 
-        ESP_LOGI(TAG, "release %s (%s) announced%s", release.version, release.git,
+        ESP_LOGI(TAG, "release %s (%s) announced%s", release->version, release->git,
                  release_offered() ? "" : ", not newer");
     }
 
@@ -182,20 +194,19 @@ static void install_command(const char *topic, const char *value)
 
     struct ota_fetch_req_s req = {};
 
-    strlcpy(req.url, release.url, sizeof(req.url));
-    memcpy(req.sha256, release.sha256, sizeof(req.sha256));
-    req.size = release.size;
+    strlcpy(req.url, release->url, sizeof(req.url));
+    memcpy(req.sha256, release->sha256, sizeof(req.sha256));
+    req.size = release->size;
 
     last_error[0] = '\0';
 
-    if (ota_fetch_start(&req) == false)
+    if (ota_fetch_start(&req, last_error, sizeof(last_error)) == false)
     {
-        snprintf(last_error, sizeof(last_error), "cannot start the download");
         publish_state(-1);
         return;
     }
 
-    ESP_LOGI(TAG, "installing %s (%s) from %s", release.version, release.git, release.url);
+    ESP_LOGI(TAG, "installing %s (%s) from %s", release->version, release->git, release->url);
 
     installing = true;
     restart_at = 0;
@@ -229,6 +240,23 @@ void ohez_update_publish_state(void)
     publish_state(installing ? published_percent : -1);
 }
 
+/* What the download took, as three diagnostic topics: the measurement the
+ * task's stack size and the heap threshold in ota_fetch.cpp rest on. */
+static void publish_stats(void)
+{
+    struct ota_fetch_stats_s st;
+    char                     value[16];
+
+    ota_fetch_stats(&st);
+
+    snprintf(value, sizeof(value), "%u", (unsigned)st.stack_free);
+    ohez_mqtt_publish_value("update/stack_free", value);
+    snprintf(value, sizeof(value), "%u", (unsigned)st.heap_min);
+    ohez_mqtt_publish_value("update/heap_min", value);
+    snprintf(value, sizeof(value), "%u", (unsigned)st.block_min);
+    ohez_mqtt_publish_value("update/block_min", value);
+}
+
 void ohez_update_loop(void)
 {
     if (installing == false)
@@ -248,6 +276,7 @@ void ohez_update_loop(void)
     case OTA_FETCH_DONE:
         if (restart_at == 0)
         {
+            publish_stats();
             publish_state(100);
             restart_at = port_millis() + UPDATE_RESTART_DELAY_MS;
             ESP_LOGI(TAG, "installed; restarting");
@@ -263,6 +292,7 @@ void ohez_update_loop(void)
         installing = false;
         strlcpy(last_error, err, sizeof(last_error));
         ESP_LOGW(TAG, "install failed: %s", err);
+        publish_stats();
         publish_state(-1);
         break;
 

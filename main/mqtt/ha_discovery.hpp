@@ -32,7 +32,7 @@
  * copied into the payload, none is kept. */
 struct ha_device_s
 {
-    const char *node;   /**< ha_node_id() of the hostname */
+    const char *node;   /**< ha_node_from_mac(): the device identifier */
     const char *prefix; /**< the device's topic prefix, `<base>/<hostname>` */
     const char *name;   /**< the hostname */
     const char *model;  /**< TARGET_NAME, e.g. "ArduiTouch-HA" */
@@ -85,6 +85,15 @@ enum ha_release_cmp_e
  * An empty hostname gives "oheztouch".
  */
 void ha_node_id(const char *hostname, char *out, size_t size);
+
+/**
+ * The node id of a panel: "oheztouch_" and the twelve hex digits of its MAC,
+ * e.g. "oheztouch_246f28a1b2c3". It names the discovery topics and is the
+ * device's identifier and the prefix of every unique_id, so a new hostname
+ * keeps every entity. Without a usable MAC ("aa:bb:cc:dd:ee:ff"), the
+ * hostname as ha_node_id() makes it.
+ */
+void ha_node_from_mac(const char *mac, const char *hostname, char *out, size_t size);
 
 /**
  * `<disc_prefix>/<component>/<node>/<object>/config`.

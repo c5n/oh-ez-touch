@@ -25,10 +25,17 @@ void ohez_discovery_setup(Config *config);
  *
  * An entity the panel does not have now -- the BME280 or the beacon scanner
  * switched off -- gets an empty config, which is how Home Assistant is told
- * to remove it. Called from ohez_mqtt_loop() on every new session and after
- * every save of the settings.
+ * to remove it. Called from ohez_mqtt_loop() on every new session and on
+ * Home Assistant's birth message with `force`, and after every save of the
+ * settings without: then the configs go out only if something in them
+ * changed, and a save on another tab costs no burst of ten retained
+ * messages.
  */
-void ohez_discovery_announce(void);
+void ohez_discovery_announce(bool force);
+
+/** The node id for this panel: ha_node_from_mac() of its MAC, or of the
+ * hostname without one. */
+void ohez_discovery_node(const char *hostname, char *out, size_t size);
 
 /**
  * Remove every config: discovery switched off, or the configs move to other

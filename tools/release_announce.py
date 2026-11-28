@@ -53,6 +53,11 @@ DEFAULT_TOPIC = "oheztouch"
 # The file build_release.py writes with the commit the release was built from.
 GIT_FILE = "GIT"
 
+# The limits the firmware applies (mqtt/ha_discovery.hpp, ohez_mqtt.hpp): a
+# message past them is dropped by the panel with a log line only.
+URL_MAX = 191
+MESSAGE_MAX = 511
+
 
 # --------------------------------------------------------------------- MQTT
 
@@ -152,8 +157,29 @@ def release_topic(base, target_name):
     return "%s/release/%s/latest" % (base.strip("/") or DEFAULT_TOPIC, target_name)
 
 
+def check_url(url):
+    """Refuse a URL the panel would refuse: plain HTTP, printable ASCII
+    without blanks, at most URL_MAX characters."""
+    if not url.startswith("http://"):
+        raise SystemExit("error: %s: the panels fetch over plain http:// only" % url)
+    if len(url) > URL_MAX:
+        raise SystemExit("error: %s: longer than %d characters" % (url, URL_MAX))
+    if any(ord(c) <= 0x20 or ord(c) >= 0x7f for c in url):
+        raise SystemExit("error: %r: blanks or non-ASCII characters" % url)
+
+
+def encode(message):
+    """The message as the panel receives it, refused when too long."""
+    payload = json.dumps(message, separators=(",", ":")).encode()
+    if len(payload) > MESSAGE_MAX:
+        raise SystemExit("error: the announcement is %d bytes, the panels take %d"
+                         % (len(payload), MESSAGE_MAX))
+    return payload
+
+
 def announcement(image, version, target_name, url, git=None):
     """The JSON a panel reads, for one image file."""
+    check_url(url)
     data = Path(image).read_bytes()
     message = {
         "version": version,
@@ -203,7 +229,7 @@ def announce_release(outdir, version, url_base, broker, base_topic=DEFAULT_TOPIC
             url = "%s/%s" % (url_base.rstrip("/"), path.name)
             message = announcement(path, version, name, url, git)
             topic = release_topic(base_topic, name)
-            client.publish(topic, json.dumps(message, separators=(",", ":")).encode())
+            client.publish(topic, encode(message))
             log("%-16s %s -> %s" % (target, topic, url))
     finally:
         client.close()
@@ -231,7 +257,9 @@ def main():
     parser.add_argument("--broker", required=True, metavar="HOST[:PORT]",
                         help="the MQTT broker the panels use")
     parser.add_argument("--user", help="broker user name")
-    parser.add_argument("--password", help="broker password")
+    parser.add_argument("--password",
+                        help="broker password (better: the environment variable "
+                             "OHEZ_MQTT_PASSWORD, which ps does not show)")
     parser.add_argument("--topic", default=DEFAULT_TOPIC,
                         help="the panels' base topic (default %(default)s)")
     parser.add_argument("--url-base", metavar="URL",
@@ -251,6 +279,8 @@ def main():
     single.add_argument("--git", help="the commit the image was built from")
     single.add_argument("--url", help="where the image is served")
     args = parser.parse_args()
+    if args.password is None:
+        args.password = os.environ.get("OHEZ_MQTT_PASSWORD")
 
     if args.withdraw:
         names = [args.target_name] if args.target_name else (
@@ -267,7 +297,7 @@ def main():
         client = MqttPublisher(host, port, args.user, args.password)
         try:
             topic = release_topic(args.topic, args.target_name)
-            client.publish(topic, json.dumps(message, separators=(",", ":")).encode())
+            client.publish(topic, encode(message))
         finally:
             client.close()
         print("%s -> %s" % (topic, args.url))

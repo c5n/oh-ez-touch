@@ -16,6 +16,17 @@
 
 #include "config/config.hpp"
 
+#include "sdkconfig.h"
+
+/* Home Assistant discovery and the firmware update entity: in a Home
+ * Assistant build only. An openHAB build compiles neither the setting nor the
+ * code (main/CMakeLists.txt), so nothing can switch them on there. */
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+#define OHEZ_MQTT_DISCOVERY 1
+#else
+#define OHEZ_MQTT_DISCOVERY 0
+#endif
+
 /** Record the settings. Does not connect: that happens on the first
  * ohez_mqtt_loop() after the link is up, which is why main.cpp calls the loop
  * from inside its online guard. */
@@ -180,11 +191,13 @@ const char *ohez_mqtt_prefix(void);
 /** The hostname the running client was started with. */
 const char *ohez_mqtt_hostname(void);
 
+#if OHEZ_MQTT_DISCOVERY
 /** Whether Home Assistant discovery is on for the running client. */
 bool ohez_mqtt_discovery_enabled(void);
 
 /** The discovery prefix the running client was started with, sanitised. */
 const char *ohez_mqtt_discovery_prefix(void);
+#endif
 
 /**
  * Say goodbye and disconnect, before a restart.

@@ -37,13 +37,32 @@ enum ota_fetch_state_e
     OTA_FETCH_FAILED,    /**< see the error text */
 };
 
+/** The least stack and heap seen during the last download, in bytes. */
+struct ota_fetch_stats_s
+{
+    uint32_t stack_free; /**< the task's stack never used */
+    uint32_t heap_min;   /**< free heap */
+    uint32_t block_min;  /**< largest free block; 0 where the port cannot say */
+};
+
 /**
  * Start an install. Returns at once.
  *
- * @return false when one is running already, or there is no memory for the
- *   task; nothing was started then.
+ * Refuses when the heap has less than the download needs, so that the
+ * download cannot take the memory the screen and the network need.
+ *
+ * @param err why nothing was started, for the entity's release summary
+ * @return false when one is running already, the heap is too small or there
+ *   is no memory for the task; nothing was started then.
  */
-bool ota_fetch_start(const struct ota_fetch_req_s *req);
+bool ota_fetch_start(const struct ota_fetch_req_s *req, char *err, size_t err_size);
+
+/** Whether a download runs, or its image waits for the restart. The web
+ * upload refuses to start then: it would write the same partition. */
+bool ota_fetch_busy(void);
+
+/** The figures of the last download; valid once it ended. */
+void ota_fetch_stats(struct ota_fetch_stats_s *out);
 
 /**
  * Where the install is. A FAILED state is reported once and goes back to

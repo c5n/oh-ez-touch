@@ -130,6 +130,37 @@ void ha_node_id(const char *hostname, char *out, size_t size)
         snprintf(out, size, "oheztouch");
 }
 
+void ha_node_from_mac(const char *mac, const char *hostname, char *out, size_t size)
+{
+    char   hex[13];
+    size_t n = 0;
+
+    for (const char *s = mac; s != NULL && *s != '\0'; s++)
+    {
+        if (*s == ':')
+            continue;
+
+        if (isxdigit((unsigned char)*s) == 0 || n >= 12)
+        {
+            n = 0;
+            break;
+        }
+
+        hex[n++] = (char)tolower((unsigned char)*s);
+    }
+
+    hex[n] = '\0';
+
+    /* All zero is what a port reports when it has no address yet. */
+    if (n != 12 || strcmp(hex, "000000000000") == 0)
+    {
+        ha_node_id(hostname, out, size);
+        return;
+    }
+
+    snprintf(out, size, "oheztouch_%s", hex);
+}
+
 bool ha_config_topic(char *out, size_t size, const char *disc_prefix,
                      const char *component, const char *node, const char *object)
 {
@@ -185,12 +216,8 @@ bool ha_config_payload(char *out, size_t size, const struct ha_device_s *dev,
      * them by "ids", so each config could carry the ids alone -- but then the
      * device would have no name until the one config with the full block
      * arrived, and the order is the broker's. */
-    char ids[HA_NODE_MAX + 16];
-
-    snprintf(ids, sizeof(ids), "oheztouch_%s", dev->node);
-
     out_raw(&o, ",\"dev\":{\"ids\":[");
-    out_str(&o, ids);
+    out_str(&o, dev->node);
     out_char(&o, ']');
     out_kv(&o, "name", dev->name);
     out_kv(&o, "mf", HA_ORIGIN_NAME);
@@ -357,19 +384,34 @@ bool ha_release_parse(const char *json, size_t len, struct ha_release_s *out)
         return false;
 
     /* Plain HTTP only: the client has no certificate store to check a server
-     * against, and an https:// URL would fail later, during the install. */
+     * against, and an https:// URL would fail later, during the install.
+     * Printable ASCII without blanks: the HTTP client refuses anything else,
+     * and its refusal would read as "no memory". */
     if (strncmp(out->url, "http://", 7) != 0)
         return false;
+
+    for (const char *u = out->url; *u != '\0'; u++)
+    {
+        if (*u <= ' ' || *u >= 0x7f)
+            return false;
+    }
 
     if (ha_sha256_from_hex(doc["sha256"].as<const char *>(), out->sha256) == false)
         return false;
 
     /* Optional. A commit that does not fit is dropped rather than cut: a cut
-     * hash would still compare equal to the right one, but it would be shown. */
+     * hash would still compare equal to the right one, but it would be shown.
+     * So is one shorter than git's own abbreviation (7) or not hex: "2" would
+     * otherwise match every running commit that starts with a 2. */
     const char *git = doc["git"].as<const char *>();
+    size_t      git_len = (git != NULL) ? strlen(git) : 0;
+    bool        git_hex = git_len >= 7 && git_len < sizeof(out->git);
 
-    if (git != NULL && strlen(git) < sizeof(out->git))
-        memcpy(out->git, git, strlen(git) + 1);
+    for (size_t i = 0; git_hex && i < git_len; i++)
+        git_hex = isxdigit((unsigned char)git[i]) != 0;
+
+    if (git_hex)
+        memcpy(out->git, git, git_len + 1);
 
     if (doc["size"].is<uint32_t>())
         out->size = doc["size"].as<uint32_t>();

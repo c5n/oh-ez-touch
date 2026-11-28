@@ -37,6 +37,9 @@
 #include "control/backlight_control.hpp"
 #include "control/beeper_control.hpp"
 #include "mqtt/ohez_mqtt.hpp"
+#if OHEZ_MQTT_DISCOVERY
+#include "ota/ota_guard.hpp"
+#endif
 #include "mem/work_buf.h"
 #include "net/wlan.hpp"
 #include "connector/connector.hpp"
@@ -290,6 +293,13 @@ static void ohez_setup(void)
     if (kv != ESP_OK)
         ESP_LOGE(TAG, "no credential store: %s", esp_err_to_name(kv));
 
+#if OHEZ_MQTT_DISCOVERY
+    /* As early as the store allows: a firmware installed from Home Assistant
+     * that keeps crashing is replaced by the one before it. See
+     * ota/ota_guard.hpp. */
+    ota_guard_boot();
+#endif
+
     /* Read the PINs now, on this task and before the web interface starts:
      * pin_store caches them on first use, and the first use must not be a
      * web handler racing the LVGL task to fill that cache. */
@@ -499,6 +509,10 @@ static void ohez_setup(void)
 static void ohez_loop(void)
 {
     tft_backlight.loop();
+
+#if OHEZ_MQTT_DISCOVERY
+    ota_guard_loop();
+#endif
 
     /* The moment the panel is left alone, it goes home: whatever page or
      * window was up, the next person to walk up finds the root page -- and,

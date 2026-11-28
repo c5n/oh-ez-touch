@@ -37,6 +37,13 @@
 #include "port/port_sys.h"
 #include "webui_transport.h"
 
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT && !CONFIG_OHEZ_MINIMAL
+#include "ota/ota_fetch.hpp"
+#define WEBUI_OTA_CHECK_FETCH 1
+#else
+#define WEBUI_OTA_CHECK_FETCH 0
+#endif
+
 static const char *TAG = "webui_ota";
 
 /* Read in pieces this size. Large enough that the flash writes are efficient,
@@ -142,6 +149,17 @@ void webui_ota_handle_upload(webui_request_t *req)
     char     chunk[UPLOAD_CHUNK];
     size_t   remaining = webui_body_length(req);
     unsigned idle = 0;
+
+#if WEBUI_OTA_CHECK_FETCH
+    /* An install from Home Assistant is writing the same partition, or has
+     * written it and waits for the restart. */
+    if (ota_fetch_busy())
+    {
+        ESP_LOGW(TAG, "upload refused: an install from Home Assistant is running");
+        webui_send(req, 503, "text/plain", "an install from Home Assistant is running\n");
+        return;
+    }
+#endif
 
     memset(&up, 0, sizeof(up));
     multipart_init(&mp, ota_begin, ota_write, &up);
