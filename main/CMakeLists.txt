@@ -167,6 +167,7 @@ if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
         "homeassistant/connector_ha.cpp"
         "homeassistant/ha_http.c"
         "homeassistant/ha_model.cpp"
+        "homeassistant/ha_visibility.cpp"
         "homeassistant/ha_ws.c"
         # Pure (TJpgDec and libc), and openHAB's only by its directory.
         "openhab/image_decode.c"

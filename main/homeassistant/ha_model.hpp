@@ -8,7 +8,9 @@
  *   (ha_view_build()). Cards are flattened in order: an entity card is one
  *   tile, an entities or glance card is one tile per row, a stack or grid is
  *   its cards, a button that navigates is a link tile. On the root view, a
- *   card titled like the clock frame gives the clock items instead.
+ *   card titled like the clock frame gives the clock items instead. A card
+ *   whose visibility conditions do not hold gives no tile
+ *   (ha_visibility.hpp).
  * - An entity's state and attributes, as subscribe_entities sends them,
  *   become a tile type and a state in the openHAB words the item screens
  *   use ("ON", "40", "h,s,v", "PLAY"; ha_entity_classify(),
@@ -95,11 +97,14 @@ struct ha_page_s
     char     title[STR_TITLE_LEN];
     char     ref[HA_REF_LEN];
     bool     root;
+    bool     cut;      /* a tile had no room: a card or a view link */
     uint8_t  tile_count;
     struct ha_tile_s tiles[ITEM_COUNT_MAX];
     uint8_t  clock_count;
     struct ha_tile_s clock[CLOCK_ITEM_COUNT];
 };
+
+struct ha_vis_s;
 
 /* ------------------------------------------------------------------ views */
 
@@ -131,10 +136,24 @@ void ha_view_summary(JsonVariantConst view, size_t index, struct ha_view_s *out)
  *                     only; "" for none
  * @param views        every view of the dashboard, for the link tiles on the
  *                     root page and the back tile below it
+ * @param vis          the visibility conditions: the page's are parsed into
+ *                     it (after ha_vis_page_begin()), and a card whose
+ *                     condition does not hold with the states it knows gives
+ *                     no tile. NULL: every card is shown.
  */
 void ha_view_build(JsonVariantConst view, bool root, const char *clock_frame,
                    const struct ha_view_s *views, size_t view_count,
-                   struct ha_page_s *page);
+                   struct ha_page_s *page, struct ha_vis_s *vis = NULL);
+
+/**
+ * Remove the tiles whose condition does not hold with the states `vis` has
+ * now, after the page's states arrived.
+ *
+ * @return true when the page has to be loaded again: a card that was left
+ *   out holds now, or a tile went while other cards had no room (they may
+ *   fit now)
+ */
+bool ha_page_apply_visibility(struct ha_page_s *page, struct ha_vis_s *vis);
 
 /**
  * Add link tiles to the root page for the views in `views` (but the first,

@@ -27,7 +27,7 @@
 - [x] homeassistant: Das Bild einer Kamera und eine Türklingel anzeigen, wie es der openHAB-Build mit einem Image-Element tut. Siehe [Bilder](homeassistant_de.md#bilder-kameras-und-image-entitäten) und [Türklingel](homeassistant_de.md#türklingel).
 - [x] homeassistant: Das Kamerabild und die Türklingel auf einem Panel testen. ArduiTouch 2.4", BLE und MQTT an: Ein Klingeln zeigt das Kamerabild nach 0,2 bis 0,5 s; der freie Heap bleibt beim Decodieren eines Bildes bei mindestens 11,2 KB. Siehe [Ressourcen auf dem Panel](homeassistant_de.md#ressourcen-auf-dem-panel).
 - [ ] homeassistant, openhab_ui: Ein Bild um einen beliebigen Faktor verkleinern, nicht nur um einen ganzzahligen. Wenn der Heap die Box klein macht, erscheint ein Kamerabild mit 150x103 in 50x35 statt in der Box von 90x51.
-- [ ] homeassistant: Die Sichtbarkeitsbedingungen von Karten berücksichtigen.
+- [x] homeassistant: Die Sichtbarkeitsbedingungen von Karten berücksichtigen. Siehe [Sichtbarkeitsbedingungen](homeassistant_de.md#sichtbarkeitsbedingungen).
 - [x] openhab: Auch Änderungen an Sitemaps verfolgen. `/rest/sitemaps/events` übermittelt formatierte Beschriftungen, Farben und Sichtbarkeit, die `/rest/events` nicht enthält. Siehe [Der Ereignisstrom](architecture_de.md#der-ereignisstream).
 - [x] ac: OTA-Firmware-Update verbessern --> batchupdate.py. Siehe [Geräte aktualisieren](update_de.md).
 - [x] main: Symbol für aktives Portal anzeigen.
