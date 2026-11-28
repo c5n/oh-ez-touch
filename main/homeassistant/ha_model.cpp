@@ -4,6 +4,7 @@
  * See ha_model.hpp. ArduinoJson and libc only.
  */
 #include "ha_model.hpp"
+#include "ha_visibility.hpp"
 
 #include <ctype.h>
 #include <math.h>
@@ -74,9 +75,16 @@ static void card_filter(JsonObject f, int depth)
     f["camera_image"] = true;
     f["tap_action"]["action"] = true;
     f["tap_action"]["navigation_path"] = true;
+    /* The conditions: a card's visibility, and a conditional card's
+     * conditions and card. A conditional row is in "entities". */
+    f["visibility"] = true;
+    f["conditions"] = true;
 
     if (depth > 0)
+    {
         card_filter(f["cards"].add<JsonObject>(), depth - 1);
+        card_filter(f["card"].to<JsonObject>(), depth - 1);
+    }
 }
 
 void ha_view_filter(JsonDocument &filter)
@@ -89,7 +97,11 @@ void ha_view_filter(JsonDocument &filter)
     view["path"] = true;
     view["subview"] = true;
     card_filter(view["cards"].add<JsonObject>(), 2);
-    card_filter(view["sections"].add<JsonObject>()["cards"].add<JsonObject>(), 2);
+
+    JsonObject section = view["sections"].add<JsonObject>();
+
+    section["visibility"] = true;
+    card_filter(section["cards"].add<JsonObject>(), 2);
 }
 
 void ha_view_summary_filter(JsonDocument &filter)
@@ -162,12 +174,16 @@ struct view_builder_s
     struct ha_page_s *page;
     bool              root;
     const char       *clock_frame;
+    struct ha_vis_s  *vis;
 };
 
 static struct ha_tile_s *add_tile(struct view_builder_s *b, uint8_t kind)
 {
     if (b->page->tile_count >= ITEM_COUNT_MAX)
+    {
+        b->page->cut = true;
         return NULL;
+    }
 
     struct ha_tile_s *t = &b->page->tiles[b->page->tile_count++];
 
@@ -177,13 +193,50 @@ static struct ha_tile_s *add_tile(struct view_builder_s *b, uint8_t kind)
     return t;
 }
 
+/* Whether a card or row under condition `cond` is left out: it does not hold
+ * with the states known now. A card left out is followed, so that its
+ * condition holding later loads the page again. */
+static bool left_out(struct view_builder_s *b, uint8_t cond)
+{
+    if (b->vis == NULL || cond == HA_VIS_NONE || ha_vis_eval(b->vis, cond) != HA_VIS_HIDDEN)
+        return false;
+
+    ha_vis_track(b->vis, cond, HA_VIS_NO_TILE);
+
+    return true;
+}
+
+/* A tile under condition `cond`, followed when it has one. */
+static struct ha_tile_s *add_tile_if(struct view_builder_s *b, uint8_t kind, uint8_t cond)
+{
+    if (left_out(b, cond))
+        return NULL;
+
+    struct ha_tile_s *t = add_tile(b, kind);
+
+    if (t != NULL && b->vis != NULL)
+        ha_vis_track(b->vis, cond, (uint8_t)(b->page->tile_count - 1));
+
+    return t;
+}
+
+/* The conditions `list` joined with `outer`; none while the page is full,
+ * where they would only fill the table. */
+static uint8_t conditions(struct view_builder_s *b, JsonVariantConst list, uint8_t outer)
+{
+    if (b->vis == NULL || list.isNull() || b->page->tile_count >= ITEM_COUNT_MAX)
+        return outer;
+
+    return ha_vis_parse(b->vis, list, outer);
+}
+
 static void add_entity(struct view_builder_s *b, const char *entity, const char *name,
-                       const char *icon, const char *card)
+                       const char *icon, const char *card, uint8_t cond)
 {
     if (entity == NULL || entity[0] == '\0')
         return;
 
-    struct ha_tile_s *t = add_tile(b, HA_TILE_ENTITY);
+    struct ha_tile_s *t = add_tile_if(b, HA_TILE_ENTITY, cond);
 
     if (t == NULL)
         return;
@@ -195,17 +248,32 @@ static void add_entity(struct view_builder_s *b, const char *entity, const char 
 }
 
 /* One row of an entities or glance card: a string, or an object with an
- * entity. Rows without one (sections, dividers, buttons) are not tiles. */
-static void add_row(struct view_builder_s *b, JsonVariantConst row, const char *card)
+ * entity. Rows without one (sections, dividers, buttons) are not tiles. A
+ * conditional row is its row, while its conditions hold. */
+static void add_row(struct view_builder_s *b, JsonVariantConst row, const char *card,
+                    uint8_t cond)
 {
     if (row.is<const char *>())
     {
-        add_entity(b, row.as<const char *>(), NULL, NULL, card);
+        add_entity(b, row.as<const char *>(), NULL, NULL, card, cond);
+        return;
+    }
+
+    const char *type = row["type"].as<const char *>();
+
+    if (type != NULL && strcmp(type, "conditional") == 0)
+    {
+        JsonVariantConst inner = row["row"];
+
+        if (inner["type"] == "conditional")
+            return;
+
+        add_row(b, inner, card, conditions(b, row["conditions"], cond));
         return;
     }
 
     add_entity(b, row["entity"].as<const char *>(), row["name"].as<const char *>(),
-               row["icon"].as<const char *>(), card);
+               row["icon"].as<const char *>(), card, cond);
 }
 
 static void add_clock_rows(struct view_builder_s *b, JsonVariantConst rows)
@@ -232,30 +300,51 @@ static void add_clock_rows(struct view_builder_s *b, JsonVariantConst rows)
     }
 }
 
-static void add_card(struct view_builder_s *b, JsonVariantConst card)
+/* A card under the condition `outer` of the stack or section around it. */
+static void add_card(struct view_builder_s *b, JsonVariantConst card, uint8_t outer)
 {
     const char *type = str_or(card["type"], "");
+    bool        list = strcmp(type, "entities") == 0 || strcmp(type, "glance") == 0;
+
+    /* The clock items are not tiles and have no conditions: the clock frame
+     * is a setting of the panel, not something the dashboard shows. */
+    if (list && b->root && b->clock_frame[0] != '\0'
+        && strcmp(str_or(card["title"], ""), b->clock_frame) == 0)
+    {
+        add_clock_rows(b, card["entities"]);
+        return;
+    }
+
+    uint8_t cond = conditions(b, card["visibility"], outer);
+
+    /* A whole stack, entities card or conditional card left out is followed
+     * once, rather than each of its tiles. */
+    if (cond != outer && left_out(b, cond))
+        return;
 
     if (   strcmp(type, "vertical-stack") == 0 || strcmp(type, "horizontal-stack") == 0
         || strcmp(type, "grid") == 0)
     {
         for (JsonVariantConst c : card["cards"].as<JsonArrayConst>())
-            add_card(b, c);
+            add_card(b, c, cond);
         return;
     }
 
-    if (strcmp(type, "entities") == 0 || strcmp(type, "glance") == 0)
+    if (strcmp(type, "conditional") == 0)
     {
-        const char *title = str_or(card["title"], "");
+        uint8_t inner = conditions(b, card["conditions"], cond);
 
-        if (b->root && b->clock_frame[0] != '\0' && strcmp(title, b->clock_frame) == 0)
-        {
-            add_clock_rows(b, card["entities"]);
+        if (inner != cond && left_out(b, inner))
             return;
-        }
 
+        add_card(b, card["card"], inner);
+        return;
+    }
+
+    if (list)
+    {
         for (JsonVariantConst row : card["entities"].as<JsonArrayConst>())
-            add_row(b, row, type);
+            add_row(b, row, type, cond);
         return;
     }
 
@@ -265,10 +354,10 @@ static void add_card(struct view_builder_s *b, JsonVariantConst card)
 
     if (strcmp(type, "picture-glance") == 0)
     {
-        add_entity(b, camera, card["title"].as<const char *>(), NULL, type);
+        add_entity(b, camera, card["title"].as<const char *>(), NULL, type, cond);
 
         for (JsonVariantConst row : card["entities"].as<JsonArrayConst>())
-            add_row(b, row, type);
+            add_row(b, row, type, cond);
         return;
     }
 
@@ -277,7 +366,7 @@ static void add_card(struct view_builder_s *b, JsonVariantConst card)
     if (entity != NULL)
     {
         add_entity(b, entity, card["name"].as<const char *>(), card["icon"].as<const char *>(),
-                   type);
+                   type, cond);
         return;
     }
 
@@ -285,7 +374,7 @@ static void add_card(struct view_builder_s *b, JsonVariantConst card)
 
     if (nav != NULL && strcmp(str_or(card["tap_action"]["action"], ""), "navigate") == 0)
     {
-        struct ha_tile_s *t = add_tile(b, HA_TILE_LINK);
+        struct ha_tile_s *t = add_tile_if(b, HA_TILE_LINK, cond);
 
         if (t == NULL)
             return;
@@ -308,7 +397,7 @@ static bool links_to(const struct ha_page_s *page, const char *target)
 void ha_page_add_view_links(struct ha_page_s *page, const struct ha_view_s *views,
                             size_t view_count)
 {
-    struct view_builder_s b = {page, true, ""};
+    struct view_builder_s b = {page, true, "", NULL};
 
     /* In the room the cards left. A subview is reached from a button only, as
      * in Home Assistant, and a view a card already links to is not linked
@@ -330,11 +419,12 @@ void ha_page_add_view_links(struct ha_page_s *page, const struct ha_view_s *view
 
 void ha_view_build(JsonVariantConst view, bool root, const char *clock_frame,
                    const struct ha_view_s *views, size_t view_count,
-                   struct ha_page_s *page)
+                   struct ha_page_s *page, struct ha_vis_s *vis)
 {
-    struct view_builder_s b = {page, root, clock_frame ? clock_frame : ""};
+    struct view_builder_s b = {page, root, clock_frame ? clock_frame : "", vis};
 
     page->root = root;
+    page->cut = false;
     page->tile_count = 0;
     page->clock_count = 0;
     strlcpy(page->title, str_or(view["title"], ""), sizeof(page->title));
@@ -350,14 +440,68 @@ void ha_view_build(JsonVariantConst view, bool root, const char *clock_frame,
     }
 
     for (JsonVariantConst card : view["cards"].as<JsonArrayConst>())
-        add_card(&b, card);
+        add_card(&b, card, HA_VIS_NONE);
 
     for (JsonVariantConst section : view["sections"].as<JsonArrayConst>())
+    {
+        uint8_t cond = conditions(&b, section["visibility"], HA_VIS_NONE);
+
+        if (left_out(&b, cond))
+            continue;
+
         for (JsonVariantConst card : section["cards"].as<JsonArrayConst>())
-            add_card(&b, card);
+            add_card(&b, card, cond);
+    }
 
     if (root)
         ha_page_add_view_links(page, views, view_count);
+}
+
+bool ha_page_apply_visibility(struct ha_page_s *page, struct ha_vis_s *vis)
+{
+    if (vis == NULL)
+        return false;
+
+    bool reload = false;
+    bool removed = false;
+
+    for (size_t i = 0; i < vis->card_count; i++)
+    {
+        struct ha_vis_card_s *c = &vis->cards[i];
+        int                   r = ha_vis_eval(vis, c->node);
+
+        if (c->tile == HA_VIS_NO_TILE)
+        {
+            /* Left out on a state the panel had kept from before, which
+             * has changed since. */
+            if (r == HA_VIS_SHOWN)
+                reload = true;
+            continue;
+        }
+
+        if (r != HA_VIS_HIDDEN || c->tile >= page->tile_count)
+            continue;
+
+        uint8_t gone = c->tile;
+
+        memmove(&page->tiles[gone], &page->tiles[gone + 1],
+                (size_t)(page->tile_count - gone - 1) * sizeof(page->tiles[0]));
+        page->tile_count--;
+        removed = true;
+
+        for (size_t k = 0; k < vis->card_count; k++)
+        {
+            if (vis->cards[k].tile == HA_VIS_NO_TILE)
+                continue;
+            if (vis->cards[k].tile == gone)
+                vis->cards[k].tile = HA_VIS_NO_TILE;
+            else if (vis->cards[k].tile > gone)
+                vis->cards[k].tile--;
+        }
+    }
+
+    /* The room a tile left may fit a card or a view link that had none. */
+    return reload || (removed && page->cut);
 }
 
 /* ---------------------------------------------------------------- entities */

@@ -79,6 +79,7 @@ Kacheln, bis sechs voll sind:
 | `entities`, `glance` | eine Kachel pro Zeile, die eine Entität nennt |
 | `picture-glance` | eine Kachel für ihr `camera_image`, benannt nach dem `title` der Karte, danach eine Kachel pro Zeile wie bei `glance` |
 | `vertical-stack`, `horizontal-stack`, `grid` | die enthaltenen Karten, zwei Ebenen tief |
+| `conditional` | ihre `card`, solange ihre `conditions` erfüllt sind (siehe [Sichtbarkeitsbedingungen](#sichtbarkeitsbedingungen)) |
 | eine Karte mit `tap_action: navigate` und ohne Entität | eine Link-Kachel zu dieser Ansicht |
 | `heading`, `markdown` und andere Karten ohne Entität | keine |
 
@@ -131,6 +132,57 @@ views:
       - type: tile
         entity: select.speed
 ```
+
+Die Startansicht dieses Beispiels auf dem Panel (Simulator, Theme
+Material). Die Uhr-Elemente stehen auf dem Uhrbildschirm, nicht auf der
+Seite:
+
+<img src="img/ha_home.png" width="320" alt="Die Startansicht des Beispiels: Ceiling Lights, Deko, Living Room Window, HeatPump und eine Link-Kachel zu Media">
+
+### Sichtbarkeitsbedingungen
+
+Eine Karte fällt weg, solange ihre Bedingungen nicht erfüllt sind: Sie
+erzeugt keine Kachel und belegt keinen Platz, die nächste Karte rückt nach.
+Diese Bedingungen gelten:
+
+- die `visibility` einer Karte, eines Stapels (für alle Karten darin) und
+  eines Abschnitts;
+- die `conditions` einer `conditional`-Karte und einer `conditional`-Zeile in
+  einer `entities`-Karte.
+
+Das Panel wertet sie aus wie das Home-Assistant-Frontend:
+
+| Bedingung | Erfüllt, wenn |
+| --- | --- |
+| `state` mit `state` | der Zustand der Entität der Wert ist oder in der Liste steht. Ein Wert, der eine Entitäts-ID ist, passt auch auf den Zustand dieser Entität. Eine Entität, die Home Assistant nicht hat, hat den Zustand `unknown`. |
+| `state` mit `state_not` | der Zustand keiner der Werte ist |
+| `numeric_state` | der Zustand eine Zahl ist, größer als `above` und kleiner als `below`. Eine Grenze kann eine Entitäts-ID sein; dann ist der Zustand dieser Entität die Grenze. Eine Grenze, die keine Zahl ist, entfällt. |
+| `screen` | die `media_query` auf den Bildschirm des Panels passt: 320x240, im Hochformat 240x320. Die Frontend-Auswahl „Mobil“ ist erfüllt, „Tablet“, „Desktop“ und „Breit“ nicht. |
+| `user` | der Benutzer des Zugriffstokens des Panels in `users` steht |
+| `and`, `or` | alle bzw. eine ihrer `conditions` erfüllt sind |
+| `not` | nicht alle ihre `conditions` erfüllt sind |
+| `time`, `location`, `view_columns` | immer (das Panel wertet sie nicht aus) |
+| eine Bedingung mit `attribute` | immer (das Panel speichert keine Attribute für Bedingungen) |
+| altes Format ohne `condition` | `numeric_state` mit `above` oder `below`, sonst `state` |
+
+Diese Media Queries versteht das Panel: `min-width`, `max-width`, `width`,
+dasselbe für `height` (in `px` oder `em`), `orientation`, `hover` und
+`pointer` (ein Touchscreen: `hover: none`, `pointer: coarse`), verbunden mit
+`and`, mehrere Queries durch Kommas getrennt, `not`, `only`, `all`,
+`screen`. Eine Query mit einem anderen Merkmal passt nicht, wie im Browser.
+
+Das Panel abonniert die Zustände der Entitäten, die die Bedingungen lesen,
+zusammen mit den Entitäten der Seite. Ändert ein Zustand das Ergebnis einer
+Bedingung so, dass eine Karte hinzukommt oder wegfällt, lädt das Panel die
+Seite neu. Eine Zustandsänderung, die kein Ergebnis ändert, lädt nichts. Die
+Uhr-Elemente haben keine Bedingungen.
+
+Beim ersten Öffnen einer Ansicht kennt das Panel die Zustände noch nicht: Es
+baut die Seite mit allen Karten und entfernt die verborgenen Kacheln, sobald
+die Zustände eintreffen. Waren die sechs Kacheln voll, lädt es die Seite
+danach noch einmal, damit die Karten nach den verborgenen nachrücken. Das
+Panel behält die Zustände der letzten sechs Bedingungs-Entitäten; eine
+erneut geöffnete Seite ist gleich beim ersten Aufbau richtig.
 
 ## Entitäten
 
@@ -269,8 +321,12 @@ das Platzhalter-Icon.
 - Bilder: nur Baseline-JPEG, höchstens die halbe Bildschirmgröße, kein PNG
   und kein progressives JPEG (das Bild einer Kamera verkleinert Home
   Assistant, es kommt als Baseline-JPEG an). Kein Live-Stream.
-- Keine bedingten Karten und keine Sichtbarkeitsregeln: Eine Karte wird
-  angezeigt, ob ihre Bedingungen erfüllt sind oder nicht.
+- Sichtbarkeitsbedingungen: höchstens 24 Bedingungsknoten, 384 Byte für
+  Entitäts-IDs und Werte, 16 verfolgte Karten und 6 Entitäten pro Seite,
+  `and`, `or`, `not` höchstens 4 Ebenen tief verschachtelt. Eine Bedingung
+  jenseits dieser Grenzen ist erfüllt: Ihre Karte wird angezeigt. Das Panel
+  protokolliert dann `visibility: ... N over the limits`. Die
+  Ansichts-Eigenschaft `visible` (Benutzer) wird nicht gelesen.
 - Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und
   Kartenfarben werden nicht gelesen.
 - Höchstens acht Ansichten erhalten Link-Kacheln auf der Startseite.
@@ -357,6 +413,23 @@ sonst dieselbe Konfiguration):
 
 Die Größe eines Bildes richtet sich nach dem größten Heap-Block. Mit dem
 kleineren größten Block ist das Bild kleiner als beim ersten Durchlauf.
+
+Sichtbarkeitsbedingungen, gemessen auf demselben Panel (5f550d6, MQTT und
+Discovery an, BLE-Scan aktiv; Dashboard `ohez-cond` des Prüfstands, dessen
+Bedingungen ein `input_boolean` und eine `input_number` lesen). Die
+Zustände wurden sechsmal in Home Assistant geändert; Heap aus
+`GET /api/status` alle 100 ms:
+
+| Messung | Wert |
+| --- | --- |
+| Erstes Laden der Ansicht | 6 Kacheln gebaut, 3 nach den Zuständen übrig, erneut geladen: 6 Kacheln, 0,17 s später |
+| Zustandsänderungen / Neuladen | 6 / 5: die Änderung ohne geändertes Ergebnis (60 auf 55, über 50) lud nichts |
+| Änderung bis zur neuen Seite | 0,1 bis 0,85 s |
+| Stack low water | 1964 Byte von 6144 frei |
+| Pool peak | 3316 Byte von 7601 |
+| Freier Heap im Leerlauf, Dashboard ohne Bedingungen | 36,5 KB, größter Block 34,8 KB |
+| Freier Heap im Leerlauf, `ohez-cond` (Bedingungstabelle belegt) | 35,4 bis 36,0 KB, größter Block 32,8 KB |
+| Freier Heap während des Neuladens (niedrigster Wert) | 27,2 KB, größter Block 24,6 KB |
 
 Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
 Home-Assistant-Build noch nicht auf einem Panel ausgeführt.

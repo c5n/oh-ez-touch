@@ -27,7 +27,7 @@
 - [x] homeassistant: Das Bild einer Kamera und eine Türklingel anzeigen, wie es der openHAB-Build mit einem Image-Element tut. Siehe [Bilder](homeassistant_de.md#bilder-kameras-und-image-entitäten) und [Türklingel](homeassistant_de.md#türklingel).
 - [x] homeassistant: Das Kamerabild und die Türklingel auf einem Panel testen. ArduiTouch 2.4", BLE und MQTT an: Ein Klingeln zeigt das Kamerabild nach 0,2 bis 0,5 s; der freie Heap bleibt beim Decodieren eines Bildes bei mindestens 11,2 KB. Siehe [Ressourcen auf dem Panel](homeassistant_de.md#ressourcen-auf-dem-panel).
 - [ ] homeassistant, openhab_ui: Ein Bild um einen beliebigen Faktor verkleinern, nicht nur um einen ganzzahligen. Wenn der Heap die Box klein macht, erscheint ein Kamerabild mit 150x103 in 50x35 statt in der Box von 90x51.
-- [ ] homeassistant: Die Sichtbarkeitsbedingungen von Karten berücksichtigen.
+- [x] homeassistant: Die Sichtbarkeitsbedingungen von Karten berücksichtigen. Siehe [Sichtbarkeitsbedingungen](homeassistant_de.md#sichtbarkeitsbedingungen).
 - [x] openhab: Auch Änderungen an Sitemaps verfolgen. `/rest/sitemaps/events` übermittelt formatierte Beschriftungen, Farben und Sichtbarkeit, die `/rest/events` nicht enthält. Siehe [Der Ereignisstrom](architecture_de.md#der-ereignisstream).
 - [x] ac: OTA-Firmware-Update verbessern --> batchupdate.py. Siehe [Geräte aktualisieren](update_de.md).
 - [x] main: Symbol für aktives Portal anzeigen.
@@ -37,7 +37,8 @@
 - [x] openhab_ui: Elementsteuerungen als eigene, fingerfreundlich angeordnete Bildschirme gestalten und während der Anzeige Änderungen vom Server übernehmen lassen.
 - [x] main, port, ui: Bildschirmkalibrierung hinzufügen. Vier Berührungen an den Ecken, daraus Ursprung und Ausdehnung berechnen, mit denen der Zeiger umgerechnet wird, und das Ergebnis zeigt die bevorstehende Korrektur an. Siehe [Touchscreen kalibrieren](configuration_de.md#touchscreen-kalibrieren).
 - [x] main: Einrichtungsassistent mit Eingabe der WLAN-Zugangsdaten statt des Portalverfahrens hinzufügen. Siehe [Einstellungen auf dem Bildschirm](configuration_de.md#einstellungen-auf-dem-bildschirm).
-- [ ] doc: Screenshots erneut aufnehmen. `doc/img/browser_*.png` zeigen weiterhin die entfernten AutoConnect-Seiten, und `doc/img/arduitouch_main.jpeg` zeigt die UI vor der Überarbeitung.
+- [x] doc: Die Screenshots der Weboberfläche erneut aufnehmen. Die `doc/img/browser_*.png` der entfernten AutoConnect-Seiten sind entfernt; `doc/img/webui_*.png` stammen aus dem Simulator. Siehe [Weboberfläche](configuration_de.md#weboberfläche).
+- [ ] doc: Ein neues Foto für die README aufnehmen. `doc/img/arduitouch_main.jpeg` ist ein Foto der Hardware und zeigt die UI vor der Überarbeitung.
 - [x] build: `-O0` ersetzen. `CONFIG_COMPILER_OPTIMIZATION_SIZE` spart 138 KB.
 - [x] build: Dem Renderer die fehlende CPU-Leistung geben: 240 MHz, LVGL mit `-O2`, `LV_USE_ASSERT_OBJ` auf dem Gerät ausgeschaltet und eine Schleife, die so lange schläft, wie LVGL es verlangt. Siehe [Wofür die Framezeit verwendet wird](architecture_de.md#wofür-die-framezeit-verwendet-wird).
 - [x] build, ui: Dem Renderer einen eigenen Core und eine Möglichkeit geben, das nachzuweisen. Der Main-Task wechselte zu Core 1, und der Frame misst sich selbst. Siehe [Wofür die Framezeit verwendet wird](architecture_de.md#wofür-die-framezeit-verwendet-wird).

@@ -24,6 +24,12 @@
  * - The doorbell's ring entity has a subscribe_entities of its own, kept for
  *   as long as a ring entity is set, whatever page is on screen. A ring
  *   (ha_bell_rings()) sets a flag the UI takes.
+ * - The visibility conditions of the page's cards (ha_visibility.hpp) are
+ *   evaluated against the states of the entities they read, which the page's
+ *   subscribe_entities includes. A card whose condition does not hold gets
+ *   no tile; when a condition's result changes so that a card comes or goes,
+ *   the UI is asked to fetch the page again. The condition table is
+ *   allocated when the first view with a condition loads.
  * - A camera's or an image entity's picture is the one thing that does not
  *   come over the WebSocket: it is a GET of its own (ha_http.c), decoded
  *   while it arrives (openhab/image_decode.c, which is connector-neutral).
@@ -45,10 +51,12 @@
 #include "ha_http.h"
 #include "ha_json.hpp"
 #include "ha_model.hpp"
+#include "ha_visibility.hpp"
 #include "ha_ws.h"
 #include "icons/icon_set.hpp"
 #include "mem/work_buf.h"
 #include "openhab/image_decode.h"
+#include "port/port_display.h"
 
 #include <ArduinoJson.h>
 
@@ -110,6 +118,7 @@ static struct
     char     token[256];
     char     clock_frame[STR_LABEL_LEN];
     char     bell[HA_ENTITY_LEN]; /* the ring entity, "" for no doorbell */
+    bool     portrait;            /* the screen, for `screen` conditions */
     uint32_t revision;
 } config_copy;
 
@@ -132,6 +141,7 @@ void connector_configure(const Config *config)
     strlcpy(config_copy.token, config->item.homeassistant.token, sizeof(config_copy.token));
     strlcpy(config_copy.clock_frame, config->item.backlight.clock_frame,
             sizeof(config_copy.clock_frame));
+    config_copy.portrait = (config->item.ui.orientation == UI_ORIENTATION_PORTRAIT);
 
     if (changed)
         config_copy.revision++;
@@ -443,6 +453,14 @@ static char     bell_entity[HA_ENTITY_LEN];
 static char     bell_state[48];
 static bool     bell_known;
 
+/* The visibility conditions of the page on screen, NULL until a view with a
+ * condition loads. `vis_live` is true while they belong to the page on
+ * screen and no reload for them is pending. The user id is the access
+ * token's user, for `user` conditions, learnt at every connect. */
+static struct ha_vis_s *vis;
+static bool             vis_live;
+static char             user_id[40];
+
 static struct ha_slot_s *slot_find(const char *id)
 {
     for (size_t i = 0; i < slot_count; i++)
@@ -597,8 +615,13 @@ static void apply_event(JsonDocument &doc)
     if (id == 0 || id != entities_sub_id)
         return;
 
+    bool vis_touched = false;
+
     for (JsonPairConst kv : doc["event"]["a"].as<JsonObjectConst>())
     {
+        if (vis != NULL && ha_vis_set_state(vis, kv.key().c_str(), kv.value()["s"] | ""))
+            vis_touched = true;
+
         struct ha_slot_s *s = slot_find(kv.key().c_str());
 
         if (s == NULL)
@@ -621,6 +644,11 @@ static void apply_event(JsonDocument &doc)
 
     for (JsonPairConst kv : doc["event"]["c"].as<JsonObjectConst>())
     {
+        const char *now = kv.value()["+"]["s"].as<const char *>();
+
+        if (vis != NULL && now != NULL && ha_vis_set_state(vis, kv.key().c_str(), now))
+            vis_touched = true;
+
         struct ha_slot_s *s = slot_find(kv.key().c_str());
 
         if (s == NULL)
@@ -628,6 +656,15 @@ static void apply_event(JsonDocument &doc)
 
         ha_entity_update(&s->e, kv.value()["+"], kv.value()["-"]);
         post_item_event(s);
+    }
+
+    /* A card comes or goes: the page is built again. Once per change; the
+     * page load makes the conditions live again. */
+    if (vis_touched && vis_live && ha_vis_changed(vis))
+    {
+        ESP_LOGI(TAG, "visibility changed");
+        vis_live = false;
+        flag_reload = true;
     }
 }
 
@@ -720,7 +757,22 @@ static bool subscribe_entities(void)
     for (size_t i = 0; i < slot_count; i++)
         ids.add(slots[i].e.id);
 
+    /* The entities the page's conditions read, unless a tile has them. */
+    for (size_t i = 0; vis != NULL && i < HA_VIS_ENTITY_MAX; i++)
+        if ((vis->entities[i].flags & HA_VIS_F_USED) && slot_find(vis->entities[i].id) == NULL)
+            ids.add(vis->entities[i].id);
+
     return send_json(doc);
+}
+
+/* Whether the page's conditions read any entity. */
+static bool vis_reads_entities(void)
+{
+    for (size_t i = 0; vis != NULL && i < HA_VIS_ENTITY_MAX; i++)
+        if (vis->entities[i].flags & HA_VIS_F_USED)
+            return true;
+
+    return false;
 }
 
 /* Follow the ring entity the UI asked for, or stop following one. Called on
@@ -757,15 +809,18 @@ static void bell_sync(void)
         ESP_LOGI(TAG, "doorbell: following %s", want);
 }
 
-/* Read the next message, which has to be a small one, into `doc`. */
-static bool read_small(JsonDocument &doc, uint32_t timeout_ms)
+/* Read the next message, which has to be a small one, into `doc`; through
+ * `filter` when it is not NULL. */
+static bool read_small(JsonDocument &doc, uint32_t timeout_ms, JsonDocument *filter = NULL)
 {
     struct message_s m;
 
     if (next_message(timeout_ms, &m) <= 0)
         return false;
 
-    DeserializationError err = deserializeJson(doc, reader);
+    DeserializationError err =
+        (filter != NULL) ? deserializeJson(doc, reader, DeserializationOption::Filter(*filter))
+                         : deserializeJson(doc, reader);
 
     ha_ws_skip_message(&ws);
 
@@ -829,6 +884,30 @@ static bool connect_and_auth(void)
     next_id = 1;
     last_rx_ms = now_ms();
 
+    /* The token's user, for `user` conditions. Nothing else is subscribed
+     * yet, so the next message is the answer. Without it, no `user`
+     * condition holds. */
+    {
+        JsonDocument filter;
+
+        filter["success"] = true;
+        filter["result"]["id"] = true;
+
+        doc.clear();
+        doc["id"] = next_id++;
+        doc["type"] = "auth/current_user";
+
+        user_id[0] = '\0';
+
+        if (send_json(doc))
+        {
+            doc.clear();
+
+            if (read_small(doc, HA_IO_TIMEOUT_MS, &filter) && doc["success"] == true)
+                strlcpy(user_id, doc["result"]["id"] | "", sizeof(user_id));
+        }
+    }
+
     /* A dashboard edited in Home Assistant reloads the page. */
     doc.clear();
     lovelace_sub_id = next_id++;
@@ -843,7 +922,7 @@ static bool connect_and_auth(void)
     entities_sub_id = 0;
     bell_sub_id = 0;
 
-    if (slot_count > 0)
+    if (slot_count > 0 || vis_reads_entities())
         subscribe_entities();
 
     flag_streaming = true;
@@ -904,6 +983,36 @@ static int await(uint32_t id, bool want_event, uint64_t deadline, void *pool, si
 
         dispatch(m, pool, pool_size);
     }
+}
+
+/* Set the screen and the user the conditions are evaluated for. */
+static void vis_setup(void)
+{
+    xSemaphoreTake(config_lock, portMAX_DELAY);
+    bool portrait = config_copy.portrait;
+    xSemaphoreGive(config_lock);
+
+    vis->screen_w = PORT_DISPLAY_HOR_RES(portrait);
+    vis->screen_h = portrait ? PORT_DISPLAY_WIDTH : PORT_DISPLAY_HEIGHT;
+    strlcpy(vis->user_id, user_id, sizeof(vis->user_id));
+}
+
+/* The condition table, for the first view that has a condition. It stays:
+ * the entity states in it pick the cards of the next load. Without memory,
+ * every card is shown. */
+static void vis_create(void)
+{
+    vis = (struct ha_vis_s *)malloc(sizeof(*vis));
+
+    if (vis == NULL)
+    {
+        ESP_LOGW(TAG, "no %u bytes for the visibility conditions; every card is shown",
+                 (unsigned)sizeof(*vis));
+        return;
+    }
+
+    ha_vis_init(vis, 0, 0);
+    vis_setup();
 }
 
 /* Walk lovelace/config's views and build the wanted one into `page`. The
@@ -974,8 +1083,11 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
             root = (index == 0);
             /* Built now, while the document exists; the link tiles that need
              * the later views are added below. */
+            if (vis == NULL && ha_vis_view_has_conditions(doc.as<JsonVariantConst>()))
+                vis_create();
+
             ha_view_build(doc.as<JsonVariantConst>(), root, clock_frame, views, view_count,
-                          page);
+                          page, vis);
         }
 
         doc.clear();
@@ -1087,11 +1199,22 @@ static void load_page(const struct ha_request_s *req)
     strlcpy(page->ref, req->ref, sizeof(page->ref));
     arena.reset_max();
 
+    /* The conditions of the page on screen are given up: the new page's are
+     * parsed into the same table. */
+    vis_live = false;
+
+    if (vis != NULL)
+    {
+        ha_vis_page_begin(vis);
+        vis_setup();
+    }
+
     uint8_t *pool = (uint8_t *)page + ((sizeof(*page) + 7u) & ~(size_t)7u);
     size_t   pool_size = work_buf_size() - (size_t)(pool - (uint8_t *)page);
     uint64_t deadline = now_ms() + HA_PAGE_TIMEOUT_MS;
     struct message_s m;
     bool     ok = false;
+    bool     reload = false;
 
     JsonDocument doc;
     uint32_t     id = next_id++;
@@ -1133,7 +1256,7 @@ static void load_page(const struct ha_request_s *req)
     unsubscribe(&entities_sub_id);
     slots_from_page(page);
 
-    if (slot_count > 0)
+    if (slot_count > 0 || vis_reads_entities())
     {
         if (subscribe_entities() == false
             || await(entities_sub_id, false, deadline, pool, pool_size, event, &m) != 1)
@@ -1148,6 +1271,18 @@ static void load_page(const struct ha_request_s *req)
         }
 
         page_apply_states(page, event["event"]["a"]);
+
+        if (vis != NULL)
+        {
+            /* The first message has every state Home Assistant has: an
+             * entity it left out does not exist. */
+            for (JsonPairConst kv : event["event"]["a"].as<JsonObjectConst>())
+                ha_vis_set_state(vis, kv.key().c_str(), kv.value()["s"] | "");
+
+            ha_vis_states_complete(vis);
+            reload = ha_page_apply_visibility(page, vis);
+        }
+
         event.clear();
     }
 
@@ -1160,6 +1295,11 @@ done:
 
     if (ok == false)
     {
+        /* The conditions of a page that is not shown are no reason for a
+         * reload. */
+        if (vis != NULL)
+            ha_vis_page_begin(vis);
+
         work_buf_release(WORK_BUF_HA_READ);
         post_failure(CONNECTOR_REQ_PAGE, req->generation, CONNECTOR_SLOT_NONE);
 
@@ -1189,8 +1329,22 @@ done:
              (unsigned)page->tile_count, (unsigned)uxTaskGetStackHighWaterMark(NULL),
              (unsigned)arena.max_peak(), (unsigned)pool_size);
 
+    if (vis != NULL && vis->card_count > 0)
+        ESP_LOGI(TAG, "visibility: %u cards followed, %u nodes, %u bytes of text, %u over the limits%s",
+                 (unsigned)vis->card_count, (unsigned)vis->node_count,
+                 (unsigned)vis->text_used, (unsigned)vis->overflow,
+                 reload ? "; loading again" : "");
+
     work_buf_handover(WORK_BUF_HA_READ, WORK_BUF_HA_RESULT);
     post_result(&res);
+
+    /* The page shown is right for the states it was built with; a card a
+     * stale state left out, or the room a hidden tile left, needs one more
+     * load. */
+    vis_live = (vis != NULL && reload == false);
+
+    if (reload)
+        flag_reload = true;
 }
 
 /* ------------------------------------------------------------ the requests */

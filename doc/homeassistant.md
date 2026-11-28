@@ -74,6 +74,7 @@ are full:
 | `entities`, `glance` | one tile per row that names an entity |
 | `picture-glance` | one tile for its `camera_image`, named by the card's `title`, then one tile per row as for `glance` |
 | `vertical-stack`, `horizontal-stack`, `grid` | the cards inside it, two levels deep |
+| `conditional` | its `card`, while its `conditions` hold (see [Visibility conditions](#visibility-conditions)) |
 | a card with `tap_action: navigate` and no entity | a link tile to that view |
 | `heading`, `markdown` and other cards without an entity | none |
 
@@ -125,6 +126,55 @@ views:
       - type: tile
         entity: select.speed
 ```
+
+The home view of this example on the panel (the simulator, theme Material).
+The clock items are on the clock screen, not on the page:
+
+<img src="img/ha_home.png" width="320" alt="The home view of the example: Ceiling Lights, Deko, Living Room Window, HeatPump and a link tile to Media">
+
+### Visibility conditions
+
+A card is left out while its conditions do not hold: it gives no tile and
+takes no place, and the next card moves up. These conditions apply:
+
+- the `visibility` of a card, of a stack (for all cards in it) and of a
+  section;
+- the `conditions` of a `conditional` card and of a `conditional` row in an
+  `entities` card.
+
+The panel evaluates them as the Home Assistant frontend does:
+
+| Condition | Holds when |
+| --- | --- |
+| `state` with `state` | the entity's state is the value or one of the list. A value that is an entity id also matches that entity's state. An entity that Home Assistant does not have has the state `unknown`. |
+| `state` with `state_not` | the state is none of the values |
+| `numeric_state` | the state is a number, greater than `above` and less than `below`. A bound can be an entity id; then that entity's state is the bound. A bound that is no number is left out. |
+| `screen` | the `media_query` matches the panel's screen: 320x240, or 240x320 in portrait. The frontend's choice "Mobile" holds, "Tablet", "Desktop" and "Wide" do not. |
+| `user` | the user of the panel's access token is in `users` |
+| `and`, `or` | all, one of its `conditions` |
+| `not` | not all of its `conditions` hold |
+| `time`, `location`, `view_columns` | always (the panel does not evaluate them) |
+| a condition with `attribute` | always (the panel does not keep attributes for conditions) |
+| old format without `condition` | `numeric_state` with `above` or `below`, else `state` |
+
+The media queries the panel understands: `min-width`, `max-width`,
+`width`, the same for `height` (in `px` or `em`), `orientation`, `hover`
+and `pointer` (a touch screen: `hover: none`, `pointer: coarse`), joined
+with `and`, several queries separated by commas, `not`, `only`, `all`,
+`screen`. A query with any other feature does not match, as in a browser.
+
+The panel subscribes to the states of the entities that the conditions read,
+together with the page's entities. When a state change gives a condition
+another result, so that a card comes or goes, the panel loads the page
+again. A state change that changes no result loads nothing. The clock items
+have no conditions.
+
+When a view is opened for the first time, the panel does not know the states
+yet: it builds the page with all cards and removes the hidden tiles when the
+states arrive. If the six tiles were full, it then loads the page once
+more, so that the cards after the hidden ones move up. The panel keeps the
+states of the last six condition entities; a page that is opened again is
+built right the first time.
 
 ## Entities
 
@@ -256,8 +306,11 @@ set, the tiles show the placeholder icon.
 - Pictures: baseline JPEG only, at most half the screen's size, no PNG and
   no progressive JPEG (a camera's picture is scaled by Home Assistant and
   arrives as baseline JPEG). No live stream.
-- No conditional cards and no visibility rules: a card is shown whether its
-  conditions hold or not.
+- Visibility conditions: at most 24 condition nodes, 384 bytes of entity
+  ids and values, 16 followed cards and 6 entities per page, `and`, `or`,
+  `not` nested at most 4 levels. A condition past these limits holds: its
+  card is shown. The panel logs `visibility: ... N over the limits` when
+  this happens. The view property `visible` (users) is not read.
 - Card features (such as a brightness slider inside a `tile` card) and card
   colours are not read.
 - At most eight views give link tiles on the home page.
@@ -342,6 +395,23 @@ else the same configuration):
 
 The box of a picture follows the largest heap block, so the smaller
 largest block gives a smaller picture than in the first run.
+
+Visibility conditions, measured on the same panel (5f550d6, MQTT and
+discovery on, BLE scan active; dashboard `ohez-cond` of the bench, whose
+conditions read an `input_boolean` and an `input_number`). The states
+were changed from Home Assistant six times; heap from `GET /api/status`
+every 100 ms:
+
+| Measurement | Value |
+| --- | --- |
+| First load of the view | 6 tiles built, 3 left after the states, loaded again: 6 tiles, 0.17 s later |
+| State changes / reloads | 6 / 5: the change that changed no result (60 to 55 above 50) loaded nothing |
+| Change to new page on screen | 0.1 to 0.85 s |
+| Stack low water | 1964 bytes free of 6144 |
+| Pool peak | 3316 bytes of 7601 |
+| Free heap idle, dashboard without conditions | 36.5 KB, largest block 34.8 KB |
+| Free heap idle, `ohez-cond` (condition table allocated) | 35.4 to 36.0 KB, largest block 32.8 KB |
+| Free heap during the reloads (lowest sample) | 27.2 KB, largest block 24.6 KB |
 
 The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
 not run the Home Assistant build on a panel yet.

@@ -22,6 +22,7 @@ void test_frame_stats_run(void);
 void test_ha_discovery_run(void);
 void test_ha_model_run(void);
 void test_ha_notify_run(void);
+void test_ha_visibility_run(void);
 void test_work_buf_run(void);
 void test_icon_png_run(void);
 void test_icon_night_run(void);
