@@ -110,9 +110,12 @@
       [Calibrating the touchscreen](configuration.md#calibrating-the-touchscreen).
 - [x] main: Add setup wizard with WLAN credential input instead of portal
       procedure. See [Settings on the screen](configuration.md#settings-on-the-screen).
-- [ ] doc: Retake the screenshots. `doc/img/browser_*.png` still show the
-      removed AutoConnect pages, and `doc/img/arduitouch_main.jpeg` shows the
-      pre-overhaul UI.
+- [x] doc: Retake the screenshots of the web interface. The
+      `doc/img/browser_*.png` of the removed AutoConnect pages are gone;
+      `doc/img/webui_*.png` come from the simulator. See
+      [Web interface](configuration.md#web-interface).
+- [ ] doc: Take a new photo for the README. `doc/img/arduitouch_main.jpeg`
+      is a photo of the hardware and shows the pre-overhaul UI.
 - [x] build: Replace `-O0`. `CONFIG_COMPILER_OPTIMIZATION_SIZE` saves 138 KB.
 - [x] build: Give the renderer the CPU it was short of: 240 MHz, LVGL at
       `-O2`, `LV_USE_ASSERT_OBJ` off on the device, and a loop that sleeps for

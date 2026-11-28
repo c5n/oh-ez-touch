@@ -127,6 +127,11 @@ views:
         entity: select.speed
 ```
 
+The home view of this example on the panel (the simulator, theme Material).
+The clock items are on the clock screen, not on the page:
+
+<img src="img/ha_home.png" width="320" alt="The home view of the example: Ceiling Lights, Deko, Living Room Window, HeatPump and a link tile to Media">
+
 ### Visibility conditions
 
 A card is left out while its conditions do not hold: it gives no tile and

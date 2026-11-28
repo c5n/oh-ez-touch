@@ -37,7 +37,8 @@
 - [x] openhab_ui: Elementsteuerungen als eigene, fingerfreundlich angeordnete Bildschirme gestalten und während der Anzeige Änderungen vom Server übernehmen lassen.
 - [x] main, port, ui: Bildschirmkalibrierung hinzufügen. Vier Berührungen an den Ecken, daraus Ursprung und Ausdehnung berechnen, mit denen der Zeiger umgerechnet wird, und das Ergebnis zeigt die bevorstehende Korrektur an. Siehe [Touchscreen kalibrieren](configuration_de.md#touchscreen-kalibrieren).
 - [x] main: Einrichtungsassistent mit Eingabe der WLAN-Zugangsdaten statt des Portalverfahrens hinzufügen. Siehe [Einstellungen auf dem Bildschirm](configuration_de.md#einstellungen-auf-dem-bildschirm).
-- [ ] doc: Screenshots erneut aufnehmen. `doc/img/browser_*.png` zeigen weiterhin die entfernten AutoConnect-Seiten, und `doc/img/arduitouch_main.jpeg` zeigt die UI vor der Überarbeitung.
+- [x] doc: Die Screenshots der Weboberfläche erneut aufnehmen. Die `doc/img/browser_*.png` der entfernten AutoConnect-Seiten sind entfernt; `doc/img/webui_*.png` stammen aus dem Simulator. Siehe [Weboberfläche](configuration_de.md#weboberfläche).
+- [ ] doc: Ein neues Foto für die README aufnehmen. `doc/img/arduitouch_main.jpeg` ist ein Foto der Hardware und zeigt die UI vor der Überarbeitung.
 - [x] build: `-O0` ersetzen. `CONFIG_COMPILER_OPTIMIZATION_SIZE` spart 138 KB.
 - [x] build: Dem Renderer die fehlende CPU-Leistung geben: 240 MHz, LVGL mit `-O2`, `LV_USE_ASSERT_OBJ` auf dem Gerät ausgeschaltet und eine Schleife, die so lange schläft, wie LVGL es verlangt. Siehe [Wofür die Framezeit verwendet wird](architecture_de.md#wofür-die-framezeit-verwendet-wird).
 - [x] build, ui: Dem Renderer einen eigenen Core und eine Möglichkeit geben, das nachzuweisen. Der Main-Task wechselte zu Core 1, und der Frame misst sich selbst. Siehe [Wofür die Framezeit verwendet wird](architecture_de.md#wofür-die-framezeit-verwendet-wird).

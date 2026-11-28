@@ -133,6 +133,12 @@ views:
         entity: select.speed
 ```
 
+Die Startansicht dieses Beispiels auf dem Panel (Simulator, Theme
+Material). Die Uhr-Elemente stehen auf dem Uhrbildschirm, nicht auf der
+Seite:
+
+<img src="img/ha_home.png" width="320" alt="Die Startansicht des Beispiels: Ceiling Lights, Deko, Living Room Window, HeatPump und eine Link-Kachel zu Media">
+
 ### Sichtbarkeitsbedingungen
 
 Eine Karte fällt weg, solange ihre Bedingungen nicht erfüllt sind: Sie

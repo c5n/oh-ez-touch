@@ -223,6 +223,12 @@ Open `http://<hostname>/`. Everything is on that one page: a status block,
 the WLAN section, all settings, and buttons for the firmware update and a
 restart.
 
+<img src="img/webui_status.png" width="404" alt="The top of the web interface: the status block and the WLAN section">
+
+The picture comes from the simulator of the Home Assistant build: the target
+is `Simulator-HA` and the free heap is the PC's. The hostname and the network
+values are examples.
+
 | Route | Purpose |
 | --- | --- |
 | `/` | Status, the WLAN section and all settings |
@@ -450,6 +456,8 @@ Only in a Home Assistant build (see
 
 How the panel turns a dashboard into tiles is in
 [Home Assistant](homeassistant.md).
+
+<img src="img/webui_homeassistant.png" width="404" alt="The Home Assistant and Doorbell sections of the web interface">
 
 In a Home Assistant build, the **Doorbell** section has the same three
 settings with entity ids instead of item names: **Ring entity**, **Camera

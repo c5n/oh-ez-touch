@@ -125,6 +125,10 @@ Die vier Werte sind gewöhnliche Einstellungen. Sie befinden sich im Webformular
 
 Öffnen Sie `http://<hostname>/`. Alles befindet sich auf dieser einen Seite: ein Statusblock, der WLAN-Bereich, alle Einstellungen und Schaltflächen für das Firmware-Update und einen Neustart.
 
+<img src="img/webui_status.png" width="404" alt="Der Anfang der Weboberfläche: Statusblock und WLAN-Bereich">
+
+Das Bild stammt aus dem Simulator des Home-Assistant-Builds: Das Ziel ist `Simulator-HA`, der freie Heap ist der des PCs. Hostname und Netzwerkwerte sind Beispiele.
+
 | Route | Zweck |
 | --- | --- |
 | `/` | Status, WLAN-Bereich und alle Einstellungen |
@@ -285,6 +289,8 @@ Nur in einem Home-Assistant-Build (siehe
 
 Wie das Panel ein Dashboard in Kacheln umsetzt, steht unter
 [Home Assistant](homeassistant_de.md).
+
+<img src="img/webui_homeassistant.png" width="404" alt="Die Bereiche Home Assistant und Türklingel der Weboberfläche">
 
 In einem Home-Assistant-Build hat der Abschnitt **Türklingel** dieselben drei
 Einstellungen mit Entitäts-IDs statt Elementnamen: **Ring entity**, **Camera
