@@ -131,8 +131,13 @@ sink, so both can be tested on the host.
   changes as Home Assistant sends them (a light going off, a moving cover);
   and the panel's commands become `call_service` messages. The JSON pool of
   `ha_arena.hpp`: the newest block grows, shrinks and is freed in place, an
-  older block shrinks in place also in a full pool, and a view with 40 cards
-  either loads or fails with `NoMemory` for every pool size up to 16 KB.
+  older block shrinks in place also in a full pool, a view with 40 cards
+  either loads or fails with `NoMemory` for every pool size up to 16 KB, and
+  an oversized request fails. Reading the socket (`ha_json.hpp`): a failed
+  parse leaves nothing in the pool that a later clear would follow; a card
+  and an attribute nested deeper than ArduinoJson's limit are left out
+  instead of failing the view or the change message; and the `views` of the
+  result are found, not a `views` deeper in another member or in a string.
 
 ## The visualizer's converter
 

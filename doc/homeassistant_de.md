@@ -175,6 +175,11 @@ das Platzhalter-Icon.
 - Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und
   Kartenfarben werden nicht gelesen.
 - Höchstens acht Ansichten erhalten Link-Kacheln auf der Startseite.
+- Objekte und Arrays, die tiefer als zehn Ebenen verschachtelt sind (von der
+  Ansicht aus gezählt), werden weggelassen: zum Beispiel das `target` einer
+  Aktion in einer `tile`-Karte in zwei Stacks in einer Section. Das Panel
+  schreibt `dashboard view N: K values deeper than 10 levels left out` ins
+  Log und zeigt den Rest der Ansicht.
 - Eine Ansicht muss in den JSON-Pool des Panels passen. Das Panel liest alle
   Karten der Ansicht, auch die nach der sechsten Kachel. Auf dem ArduiTouch
   wird eine Ansicht mit 45 `tile`-Karten geladen, eine mit 50 nicht: Das Panel

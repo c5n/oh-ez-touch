@@ -3,8 +3,9 @@
  *
  * The Home Assistant connector's pure parts: the WebSocket frame header, the
  * Lovelace view to tiles, the entity states to tile types and panel states,
- * the panel's commands to call_service messages, and the JSON pool the
- * connector parses into (ha_arena.hpp).
+ * the panel's commands to call_service messages, the JSON pool the
+ * connector parses into (ha_arena.hpp), and how it reads JSON from the socket
+ * (ha_json.hpp).
  *
  * The fixtures are real answers of Home Assistant 2026.11.1 with the demo
  * integration: fixtures/ha_dashboard.json is lovelace/config for a test
@@ -21,6 +22,7 @@
 #include <unity.h>
 
 #include "homeassistant/ha_arena.hpp"
+#include "homeassistant/ha_json.hpp"
 #include "homeassistant/ha_model.hpp"
 #include "homeassistant/ha_ws.h"
 #include "icons/icon_set.hpp"
@@ -651,6 +653,29 @@ static void test_arena_view_never_crashes(void)
     TEST_ASSERT_TRUE_MESSAGE(loaded, "never loaded");
 }
 
+/* ------------------------------------------------------- reading the socket */
+
+/* What MessageReader is to ha_json.hpp: a byte source. */
+struct StrSource
+{
+    explicit StrSource(const char *text) : p(text) {}
+
+    int read() { return (*p != '\0') ? (unsigned char)*p++ : -1; }
+
+    int next_token()
+    {
+        int c;
+
+        do
+            c = read();
+        while (c == ' ' || c == '\n' || c == '\r' || c == '\t');
+
+        return c;
+    }
+
+    const char *p;
+};
+
 /* An oversized request fails, also where rounding up would wrap to 0. */
 static void test_arena_huge_request(void)
 {
@@ -665,6 +690,139 @@ static void test_arena_huge_request(void)
     TEST_ASSERT_NULL(a.allocate(SIZE_MAX - 2));
     TEST_ASSERT_NULL(a.reallocate(p, SIZE_MAX));
     TEST_ASSERT_NULL(a.reallocate(p, 257));
+}
+
+/* The review's F1: an event whose parse fails while a page load waits for
+ * the dashboard. The failed document must not keep anything in the pool:
+ * the dashboard is parsed into the same pool next, and the event document is
+ * cleared after that. Before, clear() followed the overwritten string list
+ * (SEGV under ASan in StringPool::clear()). */
+static void test_json_failed_parse_leaves_nothing(void)
+{
+    HaArena      a;
+    JsonDocument filter;
+
+    filter["event"]["c"]["*"]["+"]["a"]["friendly_name"] = true;
+    filter["event"]["c"]["*"]["+"]["s"] = true;
+
+    a.begin(arena_mem, 8192);
+
+    JsonDocument event(&a);
+    StrSource    cut("{\"id\":4,\"type\":\"event\",\"event\":{\"c\":{\"light.kitchen\":{\"+\":"
+                     "{\"s\":\"on\",\"a\":{\"friendly_name\":\"Kitchen lights over the table\"");
+
+    DeserializationError err = ha_json_parse(event, cut, filter);
+    bool                 empty = event.isNull();
+
+    /* The dashboard overwrites the pool, as read_dashboard() does, and the
+     * page load clears the event document afterwards. */
+    a.begin(arena_mem, 8192);
+    memset(arena_mem, 0xA5, 8192);
+    event.clear();
+
+    TEST_ASSERT_EQUAL(DeserializationError::IncompleteInput, err.code());
+    TEST_ASSERT_TRUE(empty);
+}
+
+/* The review's F2: a card 12 levels deep. ArduinoJson counts the depth of
+ * filtered-out values too, so the view failed with TooDeep, and with it
+ * every page of the dashboard. Now the deep part is left out and the view
+ * loads with its tile. */
+static void test_json_deep_card_is_cut(void)
+{
+    const char *view =
+        "{\"title\":\"Deep\",\"path\":\"deep\",\"type\":\"sections\",\"sections\":[{\"cards\":["
+        "{\"type\":\"vertical-stack\",\"cards\":[{\"type\":\"horizontal-stack\",\"cards\":["
+        "{\"type\":\"tile\",\"entity\":\"light.ceiling_lights\",\"name\":\"Ceiling\","
+        "\"tap_action\":{\"action\":\"perform-action\",\"perform_action\":\"light.toggle\","
+        "\"target\":{\"entity_id\":[\"light.ceiling_lights\",\"light.kitchen\"]}}}]}]}]}]}";
+
+    JsonDocument filter;
+    JsonDocument plain;
+
+    ha_view_filter(filter);
+    TEST_ASSERT_EQUAL(DeserializationError::TooDeep,
+                      deserializeJson(plain, view, DeserializationOption::Filter(filter)).code());
+
+    JsonDocument doc;
+    StrSource    in(view);
+    size_t       cut = 0;
+
+    TEST_ASSERT_FALSE(ha_json_parse(doc, in, filter, &cut));
+    TEST_ASSERT_EQUAL(1, cut);
+
+    struct ha_view_s  views[1];
+    struct ha_page_s *page = (struct ha_page_s *)calloc(1, sizeof(*page));
+
+    TEST_ASSERT_NOT_NULL(page);
+    ha_view_summary(doc.as<JsonVariantConst>(), 0, &views[0]);
+    TEST_ASSERT_EQUAL_STRING("deep", views[0].target);
+    ha_view_build(doc.as<JsonVariantConst>(), false, "Clock", views, 1, page);
+
+    bool found = false;
+
+    for (size_t i = 0; i < page->tile_count; i++)
+        if (strcmp(page->tiles[i].entity, "light.ceiling_lights") == 0)
+            found = true;
+
+    TEST_ASSERT_TRUE(found);
+    free(page);
+
+    /* As a view that is not wanted: the summary filter. */
+    JsonDocument summary_filter;
+    JsonDocument summary;
+    StrSource    again(view);
+
+    ha_view_summary_filter(summary_filter);
+    TEST_ASSERT_FALSE(ha_json_parse(summary, again, summary_filter));
+    TEST_ASSERT_EQUAL_STRING("Deep", summary["title"]);
+}
+
+/* A change message with one entity's attributes too deep keeps the changes
+ * of the other entities. */
+static void test_json_deep_attribute_keeps_the_rest(void)
+{
+    const char *msg = "{\"id\":9,\"type\":\"event\",\"event\":{\"c\":{"
+                      "\"sensor.deep\":{\"+\":{\"a\":{\"x\":{\"y\":{\"z\":{\"w\":{\"v\":{\"u\":1}}}}}}}},"
+                      "\"light.b\":{\"+\":{\"s\":\"off\"}}}}}";
+
+    JsonDocument filter;
+    JsonDocument plain;
+
+    filter["id"] = true;
+    filter["event"]["c"]["*"]["+"]["s"] = true;
+    TEST_ASSERT_EQUAL(DeserializationError::TooDeep,
+                      deserializeJson(plain, msg, DeserializationOption::Filter(filter)).code());
+
+    JsonDocument doc;
+    StrSource    in(msg);
+
+    TEST_ASSERT_FALSE(ha_json_parse(doc, in, filter));
+    TEST_ASSERT_EQUAL(9, doc["id"].as<int>());
+    TEST_ASSERT_EQUAL_STRING("off", doc["event"]["c"]["light.b"]["+"]["s"]);
+}
+
+/* The views of the result, not a "views" deeper in another member, in a
+ * string, or as a value. */
+static void test_json_find_views(void)
+{
+    StrSource in("{\"id\":7,\"type\":\"result\",\"success\":true,\"result\":{"
+                 "\"title\":\"a \\\"views\\\": [ title\",\"kiosk\":{\"cfg\":{\"views\":[1]}},"
+                 "\"note\":\"views\",\"views\" : [{\"title\":\"Home\"}]}}");
+
+    TEST_ASSERT_TRUE(ha_json_find_key(in, "views"));
+    TEST_ASSERT_EQUAL('[', in.next_token());
+
+    JsonDocument doc;
+    JsonDocument filter;
+
+    ha_view_summary_filter(filter);
+    TEST_ASSERT_FALSE(ha_json_parse(doc, in, filter));
+    TEST_ASSERT_EQUAL_STRING("Home", doc["title"]);
+
+    StrSource none("{\"id\":7,\"result\":{\"title\":\"views\",\"x\":{\"views\":[]}}}");
+
+    TEST_ASSERT_FALSE(ha_json_find_key(none, "views"));
 }
 
 void test_ha_model_run(void)
@@ -689,4 +847,8 @@ void test_ha_model_run(void)
     RUN_TEST(test_arena_peaks);
     RUN_TEST(test_arena_view_never_crashes);
     RUN_TEST(test_arena_huge_request);
+    RUN_TEST(test_json_failed_parse_leaves_nothing);
+    RUN_TEST(test_json_deep_card_is_cut);
+    RUN_TEST(test_json_deep_attribute_keeps_the_rest);
+    RUN_TEST(test_json_find_views);
 }

@@ -36,6 +36,7 @@
 #include "connector/connector.hpp"
 
 #include "ha_arena.hpp"
+#include "ha_json.hpp"
 #include "ha_model.hpp"
 #include "ha_ws.h"
 #include "icons/icon_set.hpp"
@@ -292,31 +293,6 @@ class MessageReader
 
     void unread(int c) { pushed = c; }
 
-    /* Read up to and including `token`. False at the end of the message. */
-    bool find(const char *token)
-    {
-        size_t len = strlen(token);
-        size_t match = 0;
-
-        for (;;)
-        {
-            int c = read();
-
-            if (c < 0)
-                return false;
-
-            if (c == token[match])
-            {
-                if (++match == len)
-                    return true;
-            }
-            else
-            {
-                match = (c == token[0]) ? 1 : 0;
-            }
-        }
-    }
-
     /* The next byte that is not white space, consumed; -1 at the end. */
     int next_token()
     {
@@ -526,8 +502,9 @@ static bool parse_event(JsonDocument &doc, void *mem, size_t size)
     event_filter(filter);
     arena.begin(mem, size);
 
-    DeserializationError err =
-        deserializeJson(doc, reader, DeserializationOption::Filter(filter));
+    /* Empties `doc` on an error: what a failed parse leaves is in the pool,
+     * which a page load overwrites next (ha_json.hpp). */
+    DeserializationError err = ha_json_parse(doc, reader, filter);
 
     ha_ws_skip_message(&ws);
 
@@ -854,8 +831,7 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
 
     /* The wanted view is built while its document exists. The root page's
      * links to the views after it are added when the walk has seen them. */
-    if (reader.find("\"views\"") == false || reader.next_token() != ':'
-        || reader.next_token() != '[')
+    if (ha_json_find_key(reader, "views") == false || reader.next_token() != '[')
     {
         ESP_LOGW(TAG, "the dashboard answer has no views");
         return false;
@@ -882,8 +858,9 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
         /* Which view is wanted is known only from its path, which is inside
          * it: every view is read with the full filter until the wanted one
          * has been found, and with the small one after it. */
-        DeserializationError err = deserializeJson(
-            doc, reader, DeserializationOption::Filter(wanted ? full_filter : summary_filter));
+        size_t               cut = 0;
+        DeserializationError err =
+            ha_json_parse(doc, reader, wanted ? full_filter : summary_filter, &cut);
 
         if (err)
         {
@@ -891,6 +868,10 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
                      (unsigned)arena.peak(), (unsigned)pool_size);
             return false;
         }
+
+        if (cut > 0)
+            ESP_LOGI(TAG, "dashboard view %u: %u values deeper than %u levels left out",
+                     (unsigned)index, (unsigned)cut, (unsigned)HA_JSON_DEPTH);
 
         if (view_count < HA_VIEW_MAX)
             ha_view_summary(doc.as<JsonVariantConst>(), index, &views[view_count++]);
@@ -1082,6 +1063,9 @@ static void load_page(const struct ha_request_s *req)
     strlcpy(page_dashboard, dashboard, sizeof(page_dashboard));
 
 done:
+    /* `event` lives in the pool: empty it while the pool is still ours. */
+    event.clear();
+
     if (ok == false)
     {
         work_buf_release(WORK_BUF_HA_READ);

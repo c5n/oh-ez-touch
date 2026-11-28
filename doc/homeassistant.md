@@ -168,6 +168,10 @@ set, the tiles show the placeholder icon.
 - Card features (such as a brightness slider inside a `tile` card) and card
   colours are not read.
 - At most eight views give link tiles on the home page.
+- Objects and arrays nested deeper than ten levels are left out, counted
+  from the view: for example the `target` of an action in a tile card inside
+  two stacks in a section. The panel logs `dashboard view N: K values deeper
+  than 10 levels left out` and shows the rest of the view.
 - A view must fit the panel's JSON pool. The panel reads all cards of the
   view, also the cards past the sixth tile. On the ArduiTouch, a view of 45
   `tile` cards loads and a view of 50 does not: the panel shows the
