@@ -149,6 +149,49 @@ veröffentlicht.
 
 In einem Home-Assistant-Build macht die Einstellung **Presence beacons** den Scanner zum Anwesenheitssensor: `ble/near` ist `ON`, solange ein eingetragener Beacon nah ist, und kann die Anzeige wecken. Siehe [Bekannte BLE-Beacons](notify-presence_de.md#bekannte-ble-beacons).
 
+## ESPresense-Ausgabe
+
+Standardmäßig aus. Mit **ESPresense-Topics veröffentlichen** veröffentlicht
+das Bedienfeld jedes iBeacon und Eddystone-UID zusätzlich im Format des
+Projekts [ESPresense](https://espresense.com), neben seinen eigenen
+`ble/`-Topics. Ein Solver, der dieses Format liest, kann ein Beacon dann aus
+den Messwerten mehrerer Bedienfelder verorten. ESPresense-companion ist ein
+solcher Solver: Er trilateriert auf einem Grundriss und meldet den Raum an
+Home Assistant.
+
+| Topic | Veröffentlicht | Wert |
+| --- | --- | --- |
+| `espresense/devices/<id>/<hostname>` | in jedem Fenster, nicht retained | JSON: `id`, `mac`, `name` (wenn vorhanden), `rssi@1m`, `rssi`, `raw`, `distance` |
+| `espresense/rooms/<hostname>/status` | einmal pro MQTT-Sitzung, retained | `online` |
+
+Die Topics liegen außerhalb des MQTT-Präfixes, weil das ESPresense-Projekt sie
+festlegt. Der Knoten ist der Hostname des Bedienfelds.
+
+`<id>` ist so geschrieben wie in der ESPresense-Firmware:
+`iBeacon:<uuid>-<major>-<minor>` und `eddy:<namespace>-<instance>`. Ein
+Solver sieht dadurch ein Gerät als dasselbe, egal ob ein Bedienfeld oder ein
+ESPresense-Knoten es gehört hat. Eddystone-URL und gewöhnliche Geräte erhalten
+keine ID und werden in diesem Format nicht veröffentlicht: Eine URL ist keine
+Identität, und die meisten gewöhnlichen Geräte wechseln ihre Adresse.
+
+`rssi` ist der Mittelwert über das Fenster, wie im Topic `rssi`. `distance`
+(und `raw`, derselbe Wert) verwendet den Dämpfungsexponenten 2,7, den
+Standardwert von ESPresense, und nicht die 2,0 des eigenen Topics `distance`:
+Ein Solver braucht eine Entfernung für Innenräume.
+
+Zwei Unterschiede zu einem ESPresense-Knoten:
+
+- Ein Bericht pro Fenster (standardmäßig alle 30 s), kein gefilterter Strom.
+  Stellen Sie die Timeouts des Solvers höher als das Scan-Intervall ein
+  (ESPresense-companion: `timeout` über 30).
+- Das Status-Topic hat keinen Last Will, weil der einzige Last Will des
+  Bedienfelds sein eigenes Topic `status` ist. Ein ausgeschaltetes Bedienfeld
+  bleibt dort `online`; der Solver lässt seine Geräte stattdessen per Timeout
+  verfallen.
+
+Das Bedienfeld liest die ESPresense-Einstellungs-Topics
+(`espresense/rooms/<node>/<setting>/set`) nicht.
+
 ## Testen ohne Hardware
 
 Der Simulator kann die einkompilierten Ankündigungs-Fixtures bereitstellen:

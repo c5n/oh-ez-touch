@@ -582,6 +582,102 @@ static void test_no_reference_power_means_no_distance(void)
     TEST_ASSERT_TRUE(ble_beacon_distance(127, -59) < 0.0f);
 }
 
+/* ------------------------------------------------------ the ESPresense output */
+
+static void test_espresense_distance_uses_the_exponent(void)
+{
+    /* 27 dB below the reference with an exponent of 2.7 is ten metres, and
+     * the free-space function is the same curve with 2.0. */
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 10.0f, ble_beacon_distance_exp(-86, -59, 2.7f));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, ble_beacon_distance(-79, -59),
+                             ble_beacon_distance_exp(-79, -59, 2.0f));
+    TEST_ASSERT_TRUE(ble_beacon_distance_exp(-70, -59, 0.0f) < 0.0f);
+    TEST_ASSERT_TRUE(ble_beacon_distance_exp(-70, BLE_BEACON_POWER_UNKNOWN, 2.7f) < 0.0f);
+}
+
+static void test_espresense_id_of_an_ibeacon(void)
+{
+    char id[80];
+
+    ble_beacon_parse(ibeacon, sizeof(ibeacon), &beacon);
+
+    /* The spelling of the ESPresense firmware, so a companion sees one device
+     * whether a panel or an ESPresense node heard it. */
+    TEST_ASSERT_TRUE(ble_beacon_espresense_id(&beacon, id, sizeof(id)));
+    TEST_ASSERT_EQUAL_STRING("iBeacon:f7826da6-4fa2-4e98-8024-bc5b71e0893e-1000-42", id);
+
+    /* Too small a buffer is a refusal, not a truncated id that would key a
+     * different device. */
+    TEST_ASSERT_FALSE(ble_beacon_espresense_id(&beacon, id, 20));
+}
+
+static void test_espresense_id_of_an_eddystone_uid(void)
+{
+    char id[80];
+
+    ble_beacon_parse(eddystone_uid, sizeof(eddystone_uid), &beacon);
+
+    TEST_ASSERT_TRUE(ble_beacon_espresense_id(&beacon, id, sizeof(id)));
+    TEST_ASSERT_EQUAL_INT(0, strncmp(id, "eddy:", 5));
+    TEST_ASSERT_EQUAL_STRING(beacon.id, id + 5);
+}
+
+static void test_espresense_no_id_for_a_plain_device(void)
+{
+    char                id[80];
+    static const uint8_t adv[] = {AD_FLAGS, 0x05, 0x09, 'T', 'e', 's', 't'};
+
+    ble_beacon_parse(adv, sizeof(adv), &beacon);
+
+    TEST_ASSERT_FALSE(ble_beacon_espresense_id(&beacon, id, sizeof(id)));
+}
+
+static void test_espresense_json_of_an_ibeacon(void)
+{
+    char json[256];
+    char id[80];
+
+    ble_beacon_parse(ibeacon, sizeof(ibeacon), &beacon);
+    ble_beacon_espresense_id(&beacon, id, sizeof(id));
+
+    int n = ble_beacon_espresense_json(&beacon, id, "ffb1e3b1fb6d", "", -59, json, sizeof(json));
+
+    TEST_ASSERT_EQUAL_INT((int)strlen(json), n);
+    TEST_ASSERT_EQUAL_STRING("{\"id\":\"iBeacon:f7826da6-4fa2-4e98-8024-bc5b71e0893e-1000-42\","
+                             "\"mac\":\"ffb1e3b1fb6d\",\"rssi@1m\":-59,\"rssi\":-59,"
+                             "\"raw\":1.00,\"distance\":1.00}",
+                             json);
+}
+
+static void test_espresense_json_escapes_the_name(void)
+{
+    char json[256];
+
+    ble_beacon_parse(ibeacon, sizeof(ibeacon), &beacon);
+
+    int n = ble_beacon_espresense_json(&beacon, "iBeacon:x", "aabbccddeeff", "a\"b\\c", -59,
+                                       json, sizeof(json));
+
+    TEST_ASSERT_TRUE(n > 0);
+    TEST_ASSERT_NOT_NULL(strstr(json, "\"name\":\"a\\\"b\\\\c\""));
+}
+
+static void test_espresense_json_refuses_what_does_not_fit(void)
+{
+    char json[40];
+
+    ble_beacon_parse(ibeacon, sizeof(ibeacon), &beacon);
+
+    TEST_ASSERT_EQUAL_INT(-1, ble_beacon_espresense_json(&beacon, "iBeacon:x", "aabbccddeeff",
+                                                         "a name", -70, json, sizeof(json)));
+
+    /* No reference power, no distance, no report. */
+    beacon.ref_power = BLE_BEACON_POWER_UNKNOWN;
+    char big[256];
+    TEST_ASSERT_EQUAL_INT(-1, ble_beacon_espresense_json(&beacon, "iBeacon:x", "aabbccddeeff",
+                                                         "", -70, big, sizeof(big)));
+}
+
 static void test_kind_names_are_all_present(void)
 {
     for (int i = 0; i < BLE_BEACON_KIND_COUNT; i++)
@@ -636,5 +732,12 @@ void test_ble_beacon_run(void)
     RUN_TEST(test_distance_at_the_reference_power_is_one_metre);
     RUN_TEST(test_distance_follows_the_path_loss_model);
     RUN_TEST(test_no_reference_power_means_no_distance);
+    RUN_TEST(test_espresense_distance_uses_the_exponent);
+    RUN_TEST(test_espresense_id_of_an_ibeacon);
+    RUN_TEST(test_espresense_id_of_an_eddystone_uid);
+    RUN_TEST(test_espresense_no_id_for_a_plain_device);
+    RUN_TEST(test_espresense_json_of_an_ibeacon);
+    RUN_TEST(test_espresense_json_escapes_the_name);
+    RUN_TEST(test_espresense_json_refuses_what_does_not_fit);
     RUN_TEST(test_kind_names_are_all_present);
 }

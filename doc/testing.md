@@ -58,7 +58,9 @@ sink, so both can be tested on the host.
   The iBeacon and Eddystone layouts come from devices nobody here wrote.
   Malformed input is the normal case. The suite walks a valid advertisement
   truncated at every possible length. It found two bugs in its own fixtures
-  and one in the URL character ranges on the first run.
+  and one in the URL character ranges on the first run. It also checks the
+  ESPresense output: the id spelling, the JSON of a report, the escaping of a
+  name and the refusal of a buffer that is too small.
 - **test_testif_parse**: the request tokenizer in `main/testif/testif_parse.c`.
   It reads datagrams composed outside the process. The cases that matter are
   the ones a hand-typed `nc -u` line produces: a trailing newline, a doubled

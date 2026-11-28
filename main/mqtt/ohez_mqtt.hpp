@@ -181,6 +181,8 @@ bool ohez_mqtt_subscribe_at(enum ohez_mqtt_root_e root, const char *filter,
  * For the discovery configs, which live under the discovery prefix. Retained
  * when `retain` says so, whatever the setting says: a discovery config must
  * be retained, or Home Assistant forgets the panel when it restarts.
+ * Also for the ESPresense output, whose topics are fixed by that project
+ * (`espresense/...`).
  *
  * @return false when there is no connection.
  */

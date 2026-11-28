@@ -137,6 +137,46 @@ into a presence sensor: `ble/near` is `ON` while a listed beacon is near, and
 it can wake the display. See
 [Known BLE beacons](notify-presence.md#known-ble-beacons).
 
+## ESPresense output
+
+Off by default. With **Publish ESPresense topics** on, the panel also
+publishes each iBeacon and Eddystone-UID in the format of the
+[ESPresense](https://espresense.com) project, next to its own `ble/` topics.
+A solver that reads that format can then place a beacon from the readings of
+several panels. ESPresense-companion is one: it trilaterates on a floor plan
+and reports the room to Home Assistant.
+
+| Topic | Published | Value |
+| --- | --- | --- |
+| `espresense/devices/<id>/<hostname>` | every window, not retained | JSON: `id`, `mac`, `name` (when there is one), `rssi@1m`, `rssi`, `raw`, `distance` |
+| `espresense/rooms/<hostname>/status` | once per MQTT session, retained | `online` |
+
+The topics are outside the MQTT prefix, because the ESPresense project fixes
+them. The node is the panel's host name.
+
+`<id>` is spelled as the ESPresense firmware spells it:
+`iBeacon:<uuid>-<major>-<minor>` and `eddy:<namespace>-<instance>`. A
+solver therefore sees one device whether a panel or an ESPresense node heard
+it. Eddystone-URL and plain devices get no id and are not published in this
+format: a URL is not an identity, and most plain devices rotate their address.
+
+`rssi` is the mean over the window, as in the `rssi` topic. `distance` (and
+`raw`, the same number) uses a path loss exponent of 2.7, the default of
+ESPresense, and not the 2.0 of the panel's own `distance` topic: a solver
+needs a distance meant for indoors.
+
+Two differences from an ESPresense node:
+
+- One report per window (every 30 s by default), not a filtered stream. Raise
+  the timeouts of the solver above the scan interval (ESPresense-companion:
+  `timeout` above 30).
+- The status topic has no last will, because the panel's one will is its own
+  `status` topic. A panel that is switched off stays `online` there; the
+  solver times its devices out instead.
+
+The panel does not read the ESPresense settings topics
+(`espresense/rooms/<node>/<setting>/set`).
+
 ## Testing without hardware
 
 The simulator can serve the compiled-in advertisement fixtures — an iBeacon,
