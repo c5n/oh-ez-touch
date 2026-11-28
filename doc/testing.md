@@ -117,7 +117,10 @@ sink, so both can be tested on the host.
   the clock card becomes the clock items, and the home page links to the
   other views; sixteen entities become their tile types and panel states;
   changes as Home Assistant sends them (a light going off, a moving cover);
-  and the panel's commands become `call_service` messages.
+  and the panel's commands become `call_service` messages. The JSON pool of
+  `ha_arena.hpp`: the newest block grows, shrinks and is freed in place, an
+  older block shrinks in place also in a full pool, and a view with 40 cards
+  either loads or fails with `NoMemory` for every pool size up to 16 KB.
 
 ## The visualizer's converter
 

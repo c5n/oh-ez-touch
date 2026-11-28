@@ -3,7 +3,8 @@
  *
  * The Home Assistant connector's pure parts: the WebSocket frame header, the
  * Lovelace view to tiles, the entity states to tile types and panel states,
- * and the panel's commands to call_service messages.
+ * the panel's commands to call_service messages, and the JSON pool the
+ * connector parses into (ha_arena.hpp).
  *
  * The fixtures are real answers of Home Assistant 2026.11.1 with the demo
  * integration: fixtures/ha_dashboard.json is lovelace/config for a test
@@ -19,6 +20,7 @@
 
 #include <unity.h>
 
+#include "homeassistant/ha_arena.hpp"
 #include "homeassistant/ha_model.hpp"
 #include "homeassistant/ha_ws.h"
 #include "icons/icon_set.hpp"
@@ -511,6 +513,144 @@ static void test_icon_reference_form(void)
     TEST_ASSERT_EQUAL_STRING("", state);
 }
 
+/* ------------------------------------------------------------ the JSON pool */
+
+/* Alignment of the test pools: what load_page() gives its pool. */
+alignas(8) static uint8_t arena_mem[16384];
+
+/* The newest block grows, shrinks and is freed in place. */
+static void test_arena_newest_block(void)
+{
+    HaArena a;
+
+    a.begin(arena_mem, 256);
+
+    uint8_t *p = (uint8_t *)a.allocate(10);
+
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_EQUAL(0, (uintptr_t)p % HaArena::ALIGN);
+    TEST_ASSERT_EQUAL_PTR(p, a.reallocate(p, 100));
+    TEST_ASSERT_EQUAL_PTR(p, a.reallocate(p, 20));
+    a.deallocate(p);
+    TEST_ASSERT_EQUAL_PTR(p, a.allocate(30));
+    TEST_ASSERT_NULL(a.reallocate(p, 300));
+}
+
+/* ArduinoJson shrinks a string's buffer when it stores the string and does
+ * not check the result. A shrink of an older block must therefore succeed in
+ * place, also in a full pool. A grow of an older block copies its old
+ * contents, and no more. */
+static void test_arena_older_block(void)
+{
+    HaArena a;
+
+    a.begin(arena_mem, 128);
+
+    uint8_t *old = (uint8_t *)a.allocate(32);
+    uint8_t *newer = (uint8_t *)a.allocate(16);
+
+    TEST_ASSERT_NOT_NULL(old);
+    TEST_ASSERT_NOT_NULL(newer);
+    memset(old, 'o', 32);
+    memset(newer, 'n', 16);
+
+    while (a.allocate(8) != NULL)
+        ;
+
+    TEST_ASSERT_EQUAL_PTR(old, a.reallocate(old, 8));
+    TEST_ASSERT_NULL(a.reallocate(old, 64));
+
+    a.begin(arena_mem, 256);
+    old = (uint8_t *)a.allocate(16);
+    newer = (uint8_t *)a.allocate(16);
+    memset(old, 'o', 16);
+    memset(newer, 'n', 16);
+
+    uint8_t *moved = (uint8_t *)a.reallocate(old, 48);
+
+    TEST_ASSERT_NOT_NULL(moved);
+    TEST_ASSERT_TRUE(moved != old);
+    TEST_ASSERT_EACH_EQUAL_UINT8('o', moved, 16);
+    TEST_ASSERT_EACH_EQUAL_UINT8('n', newer, 16);
+}
+
+/* peak() is the high-water mark of one pool, max_peak() the largest since
+ * reset_max(), across pools. */
+static void test_arena_peaks(void)
+{
+    HaArena a;
+
+    a.reset_max();
+    a.begin(arena_mem, 512);
+
+    void *p = a.allocate(200);
+
+    a.deallocate(p);
+    TEST_ASSERT_EQUAL(200 + HaArena::HEADER, a.peak());
+
+    a.begin(arena_mem, 512);
+    a.allocate(40);
+    TEST_ASSERT_EQUAL(40 + HaArena::HEADER, a.peak());
+    TEST_ASSERT_EQUAL(200 + HaArena::HEADER, a.max_peak());
+}
+
+/* A view with more cards than the pool holds fails with NoMemory, whatever
+ * the pool's size: every size from too small to large enough. The pool of a
+ * view with 50 tile cards crashed the panel on a failed shrink before. */
+static void test_arena_view_never_crashes(void)
+{
+    std::string view = "{\"title\":\"Cards\",\"path\":\"cards\",\"cards\":[";
+
+    for (int i = 0; i < 40; i++)
+    {
+        char card[200];
+
+        snprintf(card, sizeof(card),
+                 "%s{\"type\":\"tile\",\"entity\":\"switch.entity_%02d\","
+                 "\"name\":\"Card %02d with a longer name\","
+                 "\"tap_action\":{\"action\":\"more-info\"},\"vertical\":false}",
+                 (i > 0) ? "," : "", i % 19, i);
+        view += card;
+    }
+
+    view += "]}";
+
+    JsonDocument filter;
+
+    ha_view_filter(filter);
+
+    bool failed = false;
+    bool loaded = false;
+
+    for (size_t size = 64; size <= sizeof(arena_mem); size += 8)
+    {
+        HaArena a;
+
+        a.begin(arena_mem, size);
+
+        JsonDocument         doc(&a);
+        DeserializationError err =
+            deserializeJson(doc, view, DeserializationOption::Filter(filter));
+
+        if (err)
+        {
+            TEST_ASSERT_EQUAL(DeserializationError::NoMemory, err.code());
+            failed = true;
+        }
+        else
+        {
+            TEST_ASSERT_EQUAL(40, doc["cards"].size());
+            TEST_ASSERT_EQUAL_STRING("Card 39 with a longer name", doc["cards"][39]["name"]);
+            loaded = true;
+        }
+
+        TEST_ASSERT_TRUE_MESSAGE(a.peak() <= size, "peak");
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(failed, "never failed");
+    TEST_ASSERT_TRUE_MESSAGE(loaded, "never loaded");
+}
+
 void test_ha_model_run(void)
 {
     RUN_TEST(test_ws_header_lengths);
@@ -528,4 +668,8 @@ void test_ha_model_run(void)
     RUN_TEST(test_changes);
     RUN_TEST(test_commands);
     RUN_TEST(test_icon_reference_form);
+    RUN_TEST(test_arena_newest_block);
+    RUN_TEST(test_arena_older_block);
+    RUN_TEST(test_arena_peaks);
+    RUN_TEST(test_arena_view_never_crashes);
 }

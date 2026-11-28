@@ -35,6 +35,7 @@
 
 #include "connector/connector.hpp"
 
+#include "ha_arena.hpp"
 #include "ha_model.hpp"
 #include "ha_ws.h"
 #include "icons/icon_set.hpp"
@@ -204,104 +205,8 @@ static void post_failure(enum connector_request_e type, uint32_t generation, uin
     post_result(&res);
 }
 
-/* ---------------------------------------------------- the JSON pool, a bump
- * allocator over the part of the work buffer the page does not use. Blocks
- * are only ever freed all at once (begin()); reallocate() grows the newest
- * block in place and copies an older one. */
-
-class HaArena : public ArduinoJson::Allocator
-{
-  public:
-    void begin(void *mem, size_t size)
-    {
-        base = (uint8_t *)mem;
-        cap  = size;
-        used = 0;
-        high = 0;
-        last = NULL;
-        last_size = 0;
-    }
-
-    void *allocate(size_t size) override
-    {
-        size = (size + 7u) & ~(size_t)7u;
-
-        if (used + size > cap)
-            return NULL;
-
-        last = base + used;
-        last_size = size;
-        used += size;
-        note_high();
-
-        return last;
-    }
-
-    void deallocate(void *ptr) override
-    {
-        if (ptr == last)
-        {
-            used -= last_size;
-            last = NULL;
-            last_size = 0;
-        }
-    }
-
-    void *reallocate(void *ptr, size_t size) override
-    {
-        size = (size + 7u) & ~(size_t)7u;
-
-        if (ptr == last)
-        {
-            size_t start = (size_t)((uint8_t *)ptr - base);
-
-            if (start + size > cap)
-                return NULL;
-
-            used = start + size;
-            last_size = size;
-            note_high();
-
-            return ptr;
-        }
-
-        void *fresh = allocate(size);
-
-        /* The old block's size is not kept; a shrink never copies past it,
-         * and a grow of an older block copies what the new size allows,
-         * which reads into the blocks after it -- harmless, they are ours. */
-        if (fresh != NULL && ptr != NULL)
-            memmove(fresh, ptr, size);
-
-        return fresh;
-    }
-
-    /* The most the pool held since begin(). */
-    size_t peak() const { return high; }
-
-    /* The most any pool held since reset_max(), across begin() calls: a page
-     * load parses each view and the states into a fresh pool, and its log
-     * line reports how close the largest of them came to the pool's size. */
-    void   reset_max() { max_high = 0; }
-    size_t max_peak() const { return max_high; }
-
-  private:
-    void note_high()
-    {
-        if (used > high)
-            high = used;
-        if (high > max_high)
-            max_high = high;
-    }
-
-    uint8_t *base = NULL;
-    size_t   cap = 0;
-    size_t   used = 0;
-    size_t   high = 0;
-    size_t   max_high = 0;
-    uint8_t *last = NULL;
-    size_t   last_size = 0;
-};
+/* ------------------------------------------------------------ the JSON pool
+ * Over the part of the work buffer the page does not use; see ha_arena.hpp. */
 
 static HaArena arena;
 
