@@ -176,11 +176,11 @@ Der Simulator hat standardmäßig weder Relais noch LEDs. `OHEZ_OUTPUTS=1` statt
 
 Ist **Discovery und Updates veröffentlichen** aktiviert, veröffentlicht das Bedienfeld für alles, was es hat, eine Home-Assistant-Konfiguration für [MQTT-Discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery). Home Assistant zeigt das Bedienfeld dann als Gerät mit seinen Entitäten. YAML ist nicht nötig.
 
-Die Einstellung ist in einem Home-Assistant-Build standardmäßig an und in einem openHAB-Build aus. Eine openHAB-Installation teilt ihren Broker eventuell mit einem Home Assistant, und ein Bedienfeld, das dort ungefragt erscheint, will sie nicht. Die Einstellung wirkt in beiden Builds gleich. MQTT selbst bleibt aus, bis es eingeschaltet wird.
+Discovery und die Update-Entität gibt es nur in einem Home-Assistant-Build, und dort ist die Einstellung standardmäßig an. Ein openHAB-Build kompiliert weder die Einstellung noch den Code: Nichts, weder das Webformular noch `config/mqtt_ha/set`, kann sie dort einschalten, und ein openHAB-Bedienfeld kostet sie keinen Speicher. MQTT selbst bleibt aus, bis es eingeschaltet wird.
 
 ### Die Konfigurationen
 
-Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/config` und wird immer beibehalten (retained), unabhängig von **Veröffentlichte Werte beibehalten**. Eine nicht beibehaltene Konfiguration ist nach einem Neustart von Home Assistant verloren. `<node>` ist der Hostname, in dem jedes Zeichen außer `A-Z`, `a-z`, `0-9`, `_` und `-` durch `_` ersetzt ist.
+Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/config` und wird immer beibehalten (retained), unabhängig von **Veröffentlichte Werte beibehalten**. Eine nicht beibehaltene Konfiguration ist nach einem Neustart von Home Assistant verloren. `<node>` ist `oheztouch_` und die zwölf Hex-Ziffern der MAC des Bedienfelds, zum Beispiel `oheztouch_246f28a1b2c3`. Er ist auch die Kennung des Geräts und der Anfang jeder `unique_id`. Ein neuer Hostname behält deshalb jede Entität mit Namen, Bereich und Verlauf: Die Konfigurationen bleiben auf ihren Topics, nur die Topics darin ändern sich. Kann das Bedienfeld seine MAC nicht lesen, ist `<node>` der Hostname, in dem jedes Zeichen außer `A-Z`, `a-z`, `0-9`, `_` und `-` durch `_` ersetzt ist.
 
 | Entität | Komponente | Topics | Vorhanden, wenn |
 | --- | --- | --- | --- |
@@ -199,9 +199,11 @@ Die BLE-Anzahl ist eine Entität, nicht eine pro Beacon. Ein Beacon, der nur vor
 
 Jede Entität nennt `status` als ihr Verfügbarkeits-Topic. Der Last Will des Bedienfelds macht alle unverfügbar, wenn es wegfällt. Der Geräteblock enthält den Hostnamen, das Target als Modell, die Firmware-Version und die Weboberfläche als Konfigurations-URL.
 
-Das Bedienfeld veröffentlicht die Konfigurationen bei jeder Verbindung und nach jedem Speichern der Einstellungen. Eine Entität, die das Bedienfeld gerade nicht hat, bekommt eine leere Konfiguration: So erfährt Home Assistant, dass es sie entfernen soll. Wird **BME280-Sensor verwenden** ausgeschaltet, verschwinden die drei Sensor-Entitäten. Veröffentlicht Home Assistant `online` auf `<discovery prefix>/status`, was es beim Start tut, veröffentlicht das Bedienfeld seine Konfigurationen und seinen Zustand erneut.
+Das Bedienfeld veröffentlicht die Konfigurationen bei jeder Verbindung. Nach dem Speichern der Einstellungen veröffentlicht es sie nur, wenn sich darin etwas geändert hat. Eine Entität, die das Bedienfeld gerade nicht hat, bekommt eine leere Konfiguration: So erfährt Home Assistant, dass es sie entfernen soll. Wird **BME280-Sensor verwenden** ausgeschaltet, verschwinden die drei Sensor-Entitäten. Veröffentlicht Home Assistant `online` auf `<discovery prefix>/status`, was es beim Start tut, veröffentlicht das Bedienfeld seine Konfigurationen und seinen Zustand erneut.
 
-Wird die Einstellung ausgeschaltet, entfernt das Bedienfeld alle Konfigurationen. Dasselbe geschieht bei einem neuen Hostnamen oder einem neuen Discovery-Präfix, bevor das Bedienfeld unter dem neuen veröffentlicht. Jede andere Änderung behält sie. Das Entfernen einer Konfiguration entfernt die Entität in Home Assistant und damit auch ihren Namen, ihren Bereich und ihre Verlaufseinstellungen.
+Wird die Einstellung ausgeschaltet, entfernt das Bedienfeld alle Konfigurationen und leert `update/state`. Dasselbe geschieht bei einem neuen Discovery-Präfix, bevor das Bedienfeld unter dem neuen veröffentlicht. Jede andere Änderung behält sie. Das Entfernen einer Konfiguration entfernt die Entität in Home Assistant und damit auch ihren Namen, ihren Bereich und ihre Verlaufseinstellungen.
+
+Das Bedienfeld entfernt die Konfigurationen nur, solange es verbunden ist. Wird die Einstellung ausgeschaltet, während der Broker nicht erreichbar ist, oder bei bereits ausgeschaltetem MQTT, bleiben die Konfigurationen auf dem Broker und die Entitäten in Home Assistant als unverfügbar stehen. Dasselbe gilt für den alten Broker, wenn das Bedienfeld zu einem anderen wechselt. Löschen Sie ein solches Gerät in Home Assistant oder die beibehaltenen Konfigurationen auf dem Broker.
 
 ### Die Firmware-Update-Entität
 
@@ -212,6 +214,7 @@ Die `update`-Entität zeigt die installierte Firmware und bietet eine neuere an,
 | `<base topic>/release/<target>/latest` | ein | Die Release-Ankündigung als beibehaltenes JSON. Eine pro Target, für alle Bedienfelder dieses Targets. |
 | `update/state` | aus | `installed_version`, `latest_version`, `title`, `release_summary`, `in_progress` und `update_percentage` |
 | `update/install` | ein | `install`, vom Installationsknopf in Home Assistant |
+| `update/stack_free`, `update/heap_min`, `update/block_min` | aus | Nach jeder Installation: der kleinste ungenutzte Stack des Download-Tasks, der kleinste freie Heap und der kleinste größte freie Block während des Downloads, in Byte. Diagnose, keine Entitäten. |
 
 `<target>` ist der Name, den die Firmware in `system/target` meldet, z. B. `ArduiTouch-HA`. Ein Bedienfeld abonniert nur die Ankündigung seines eigenen Targets. Die Ankündigung veröffentlicht `tools/release_announce.py` oder `tools/build_release.py --announce`:
 
@@ -225,7 +228,8 @@ Eine Version wird als Release-Nummer mit Commit angezeigt: `0.96 (23e865d)`. Die
 
 - Eine höhere Release-Nummer ist neuer.
 - Eine niedrigere Release-Nummer wird nie angeboten.
-- Dieselbe Release-Nummer aus einem anderen Commit ist neuer. Ein Release ersetzt einen Entwicklungs-Build derselben Nummer.
+- Dieselbe Release-Nummer aus einem anderen Commit ist neuer. Ein Release ersetzt einen Entwicklungs-Build derselben Nummer. Das gilt auch für einen älteren Commit: Innerhalb einer Release-Nummer entscheidet die Ankündigung.
+- Ein Commit in der Ankündigung mit weniger als sieben Hex-Ziffern wird ignoriert; dann entscheidet die Release-Nummer allein.
 
 `update_percentage` folgt dem Download in Schritten von 5 %. Ein Fehler beendet die Installation mit `in_progress` false. Der Grund erscheint als Release-Zusammenfassung, zum Beispiel *The last install failed: SHA-256 differs from the announcement*. Das Bedienfeld läuft mit der alten Firmware weiter.
 

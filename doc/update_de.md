@@ -163,7 +163,7 @@ Retry-Datei aus, „abort“ beendet den Lauf.
 
 ## Updates aus Home Assistant
 
-Ein Bedienfeld mit eingeschaltetem **Discovery und Updates veröffentlichen**
+Ein Bedienfeld mit einem Home-Assistant-Build und eingeschaltetem **Discovery und Updates veröffentlichen**
 hat in Home Assistant eine Firmware-`update`-Entität (siehe
 [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery)). Sie bietet
 ein Release an, sobald ein Release-Schritt es über MQTT angekündigt hat.
@@ -212,7 +212,14 @@ aktualisiert sind. Jedes Bedienfeld lädt sein Image, wenn jemand
 ### Was das Bedienfeld prüft
 
 Das Bedienfeld hört nur auf die Ankündigung seines eigenen Targets. Es
-installiert das Image nur, wenn alles Folgende zutrifft:
+beginnt den Download nur, wenn sein Heap mindestens 24 KB frei hat, mit einem
+freien Block von mindestens 8 KB. Der Download braucht während des Laufs etwa
+14 KB (siehe die Messwerte unten); eine Anforderung, die mittendrin
+scheitert, trifft das Display oder das Netzwerk, nicht den Download. Sonst
+wird die Installation mit *too little free memory* als
+Release-Zusammenfassung abgelehnt.
+
+Es installiert das Image nur, wenn alles Folgende zutrifft:
 
 - Die Ankündigung nennt das eigene Target des Bedienfelds.
 - Das angekündigte Release ist neuer als die laufende Firmware (siehe
@@ -233,6 +240,42 @@ der Entität.
 Ein Image, das vor dieser Funktion gebaut wurde, hat keine Target-Markierung.
 Installieren Sie es stattdessen mit `batchupdate.py` oder über eine serielle
 Schnittstelle.
+
+Der Web-Upload (`/update`) antwortet mit 503, solange eine Installation aus
+Home Assistant läuft und bis das Bedienfeld danach neu gestartet ist: Beide
+würden dieselbe Partition schreiben.
+
+### Eine Firmware, die immer wieder abstürzt
+
+Ein Rollback von ESP-IDF gibt es nicht. Es steckt im Bootloader
+(`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), und ein Update über WLAN ersetzt
+den Bootloader nie: Die Bedienfelder im Einsatz bräuchten zuerst einen
+seriellen Flash. Stattdessen hat die Anwendung einen eigenen Schutz
+(`main/ota/ota_guard.cpp`):
+
+- Bevor das Bedienfeld in eine aus Home Assistant installierte Firmware neu
+  startet, merkt es sich im NVS, von welcher App-Partition es lief.
+- Jeder Start nach einem Absturz (Panic oder Watchdog) der neuen Firmware wird
+  gezählt. Nach dem dritten, bevor die neue Firmware 120 Sekunden gelaufen
+  ist, startet das Bedienfeld wieder die gemerkte Partition: die Firmware,
+  die es vorher hatte.
+- Nach 120 Sekunden ohne Absturz wird die neue Firmware behalten und der
+  Eintrag gelöscht.
+
+Der Schutz hilft nicht, wenn die neue Firmware abstürzt, bevor der NVS-Speicher
+bereit ist (die ersten Zeilen von `ohez_setup()`), oder wenn sie ohne Absturz
+läuft, aber nicht funktioniert (kein WLAN, kein MQTT). Ein Image, das der
+Bootloader ablehnt, wird gar nicht gestartet: Der Bootloader fällt von selbst
+zurück. Ein Aus- und Einschalten wird nicht gezählt. Der Web-Upload schaltet
+den Schutz nicht ein: Er ist der Weg, ein Bedienfeld zu reparieren.
+Aktualisieren Sie deshalb auch aus Home Assistant zuerst ein Bedienfeld pro
+Target, wie unter [Ablauf der Aktualisierung](#ablauf-der-aktualisierung).
+
+### Speicherbedarf des Downloads
+
+Nach jeder Installation veröffentlicht das Bedienfeld, was der Download übrig
+ließ: `update/stack_free`, `update/heap_min` und `update/block_min` (siehe
+[MQTT](mqtt_de.md#die-firmware-update-entität)).
 
 Der Installationsbefehl ist so wenig authentifiziert wie `/update` und der
 Rest der MQTT-Schnittstelle. Wer auf dem Broker veröffentlichen kann, kann ein

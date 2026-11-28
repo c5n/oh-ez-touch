@@ -254,19 +254,24 @@ Assistant [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt
 config for each thing it has. Home Assistant then shows the panel as a
 device with its entities. No YAML is necessary.
 
-The setting is on by default in a Home Assistant build and off in an openHAB
-build. An openHAB installation may share its broker with a Home Assistant,
-and a panel that appears there without being asked is not what it wants. The
-setting works the same in both builds. MQTT itself stays off until it is
-turned on.
+Discovery and the update entity exist in a Home Assistant build only, and the
+setting is on by default there. An openHAB build compiles neither the setting
+nor the code: nothing, not the web form and not `config/mqtt_ha/set`, can
+switch it on there, and it costs an openHAB panel no memory. MQTT itself
+stays off until it is turned on.
 
 ### The configs
 
 Each config goes to
 `<discovery prefix>/<component>/<node>/<object>/config`, retained, whatever
 **Retain published values** says. A config that is not retained is lost when
-Home Assistant restarts. `<node>` is the hostname, with every character other
-than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
+Home Assistant restarts. `<node>` is `oheztouch_` and the twelve hex digits
+of the panel's MAC, for example `oheztouch_246f28a1b2c3`. It is also the
+device's identifier and the start of every `unique_id`. A new hostname
+therefore keeps every entity, with its name, area and history: the configs
+stay on their topics and only the topics inside them change. Where the
+panel cannot read its MAC, `<node>` is the hostname, with every character
+other than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
 
 | Entity | Component | Topics | Present when |
 | --- | --- | --- | --- |
@@ -290,17 +295,24 @@ makes all of them unavailable when it drops off. The device block carries
 the hostname, the target as the model, the firmware version and the web
 interface as the configuration URL.
 
-The panel publishes the configs on every connect and after every save of
-the settings. An entity the panel does not have now gets an empty config:
+The panel publishes the configs on every connect. After a save of the
+settings it publishes them only if something in them changed. An entity the
+panel does not have now gets an empty config:
 that is how Home Assistant is told to remove it. Turning **Use BME280 sensor**
 off removes the three sensor entities. When Home Assistant publishes `online`
 on `<discovery prefix>/status`, which it does when it starts, the panel
 publishes its configs and its state again.
 
-Turning the setting off removes all configs. So does a new hostname or a new
-discovery prefix, before the panel publishes under the new one. Any other
-change keeps them. Removing a config removes the entity in Home Assistant,
-and with it its name, area and history settings.
+Turning the setting off removes all configs and clears `update/state`. So
+does a new discovery prefix, before the panel publishes under the new one.
+Any other change keeps them. Removing a config removes the entity in Home
+Assistant, and with it its name, area and history settings.
+
+The panel removes the configs only while it is connected. Turned off while
+the broker is unreachable, or with MQTT already off, the configs stay on the
+broker and the entities stay in Home Assistant as unavailable. The same is
+true for the old broker when the panel moves to another one. Delete such a
+device in Home Assistant, or clear its retained configs on the broker.
 
 ### The firmware update entity
 
@@ -314,6 +326,7 @@ firmware, and the entity shows the new version.
 | `<base topic>/release/<target>/latest` | in | The release announcement, retained JSON. One per target, for all panels of that target. |
 | `update/state` | out | `installed_version`, `latest_version`, `title`, `release_summary`, `in_progress` and `update_percentage` |
 | `update/install` | in | `install`, from Home Assistant's install button |
+| `update/stack_free`, `update/heap_min`, `update/block_min` | out | After each install: the least stack the download task left unused, the least free heap and the smallest largest free block during the download, in bytes. Diagnostics, no entities. |
 
 `<target>` is the name the firmware reports in `system/target`, e.g.
 `ArduiTouch-HA`. A panel subscribes to its own target's announcement only.
@@ -334,7 +347,10 @@ the announced release is newer, not Home Assistant:
 - A higher release number is newer.
 - A lower release number is never offered.
 - The same release number from another commit is newer. A release replaces a
-  development build of the same number.
+  development build of the same number. That is also true for an older
+  commit: within one release number, the announcement decides.
+- A commit in the announcement shorter than seven hex digits is ignored, and
+  the release number alone decides.
 
 `update_percentage` follows the download in steps of 5 %. A failure ends the
 install with `in_progress` false. Its reason is shown as the release summary,

@@ -154,8 +154,8 @@ sent: yes updates it, skip leaves it for the retry file, abort stops the run.
 
 ## Updates from Home Assistant
 
-A panel with **Publish discovery and updates** on has a firmware `update`
-entity in Home Assistant (see
+A panel with a Home Assistant build and **Publish discovery and updates**
+on has a firmware `update` entity in Home Assistant (see
 [Home Assistant discovery](mqtt.md#home-assistant-discovery)). It offers a
 release when a release step has announced one on MQTT. **Install** makes
 the panel fetch the image over HTTP and install it. No PC pushes anything to
@@ -200,8 +200,14 @@ release is announced.
 
 ### What the panel checks
 
-The panel listens to the announcement of its own target only. It installs
-the image only when all of these are true:
+The panel listens to the announcement of its own target only. It starts the
+download only when its heap has at least 24 KB free with a free block of at
+least 8 KB. The download needs some 14 KB while it runs (see the figures
+below); an allocation that fails half way fails in the display or the
+network, not in the download. Otherwise the install is refused with *too
+little free memory* as the release summary.
+
+It installs the image only when all of these are true:
 
 - The announcement names the panel's own target.
 - The announced release is newer than the running firmware (see
@@ -220,6 +226,40 @@ and shows the reason as the entity's release summary.
 
 An image built before this feature has no target marker. Install it with
 `batchupdate.py` or over a serial port instead.
+
+The web upload (`/update`) answers 503 while an install from Home Assistant
+runs, and until the panel has restarted after one: both would write the same
+partition.
+
+### A firmware that keeps crashing
+
+There is no ESP-IDF rollback. It lives in the bootloader
+(`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), and an update over the air never
+replaces the bootloader: the panels in the field would need a serial flash
+first. The application has a guard of its own instead
+(`main/ota/ota_guard.cpp`):
+
+- Before it restarts into a firmware installed from Home Assistant, the panel
+  records in NVS which app partition it ran from.
+- Each boot after a crash (panic or watchdog) of the new firmware is counted.
+  After the third, before the new firmware has run for 120 seconds, the panel
+  boots the recorded partition again: the firmware it had before.
+- After 120 seconds without a crash, the new firmware is kept and the record
+  is erased.
+
+The guard does not help when the new firmware crashes before the NVS store
+comes up (the first lines of `ohez_setup()`), or when it runs without
+crashing but does not work (no WLAN, no MQTT). An image that the bootloader
+refuses is not booted at all: the bootloader falls back by itself. A power
+cycle is not counted. The web upload does not arm the guard: it is the way to
+repair a panel. So update one panel per target first, as in
+[Rollout procedure](#rollout-procedure), also from Home Assistant.
+
+### Memory of the download
+
+After each install the panel publishes what the download left over:
+`update/stack_free`, `update/heap_min` and `update/block_min`
+(see [MQTT](mqtt.md#the-firmware-update-entity)).
 
 The install command is as unauthenticated as `/update` and the rest of the
 MQTT interface. Anybody who can publish on the broker can announce a release.

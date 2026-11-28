@@ -141,12 +141,15 @@ sink, so both can be tested on the host.
 - **test_ha_discovery**: Home Assistant MQTT discovery and the firmware
   update entity, in `main/mqtt/ha_discovery.cpp` and `main/ota/ota_check.c`.
   The configs parse back as JSON with the right keys, a quote in a base topic
-  stays inside its string, and the longest config fits its buffer. A release
-  announcement is parsed, and one without a SHA-256, with an `https://` URL or
-  without a version number is refused. A release is newer, the same or older
+  stays inside its string, and the longest config fits its buffer. The node
+  id comes from the MAC, and from the hostname only without a usable MAC. A
+  release announcement is parsed, and one without a SHA-256, with an
+  `https://` URL, a blank or CR LF in the URL, or without a version number is
+  refused; a commit shorter than seven hex digits is left out. A release is newer, the same or older
   by version and commit. The update state carries `null` for no progress and
   leaves out a release URL that Home Assistant would reject. The target
-  marker is found across every split of a download, and one target's marker
+  marker is found across every split of a download and across the head and
+  the first chunk, and one target's marker
   is not found in another's (`ArduiTouch` against `ArduiTouch-HA`). An image
   head for another chip, another project or no application description is
   refused.
