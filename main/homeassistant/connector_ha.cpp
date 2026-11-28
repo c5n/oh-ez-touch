@@ -407,15 +407,25 @@ static int next_message(uint32_t timeout_ms, struct message_s *m)
     return 1;
 }
 
+/* On the heap, at its measured size: subscribe_entities names up to nine
+ * entities of up to 63 characters each, more than a buffer on the task's
+ * stack would fit. */
 static bool send_json(JsonDocument &doc)
 {
-    char   buf[512];
-    size_t len = serializeJson(doc, buf, sizeof(buf));
+    size_t len = measureJson(doc);
+    char  *buf = (char *)malloc(len + 1);
 
-    if (len == 0 || len >= sizeof(buf))
+    if (buf == NULL)
+    {
+        ESP_LOGW(TAG, "no %u bytes for a message", (unsigned)len + 1);
         return false;
+    }
 
-    return ha_ws_send_text(&ws, buf, len);
+    bool ok = serializeJson(doc, buf, len + 1) == len && ha_ws_send_text(&ws, buf, len);
+
+    free(buf);
+
+    return ok;
 }
 
 /* --------------------------------------------------------- the entity cache */
@@ -1204,14 +1214,15 @@ static void ha_task(void *arg)
         revision = config_copy.revision;
         xSemaphoreGive(config_lock);
 
-        if (ha_ws_is_open(&ws) && (flag_link_reset || revision != connected_revision))
+        /* Read and cleared in one step, as the take functions below do. */
+        bool link_reset = __atomic_exchange_n(&flag_link_reset, false, __ATOMIC_ACQ_REL);
+
+        if (ha_ws_is_open(&ws) && (link_reset || revision != connected_revision))
         {
             ESP_LOGI(TAG, "reconnecting");
             disconnect();
             retry_at = 0;
         }
-
-        flag_link_reset = false;
 
         if (ha_ws_is_open(&ws) == false && now_ms() >= retry_at)
         {
@@ -1416,22 +1427,16 @@ bool connector_events_streaming(void)
     return flag_streaming;
 }
 
+/* Read and clear in one step: the connector task may set the flag between a
+ * separate read and clear, and that request would be lost. */
 bool connector_events_take_resync(void)
 {
-    bool v = flag_resync;
-
-    flag_resync = false;
-
-    return v;
+    return __atomic_exchange_n(&flag_resync, false, __ATOMIC_ACQ_REL);
 }
 
 bool connector_events_take_reload(void)
 {
-    bool v = flag_reload;
-
-    flag_reload = false;
-
-    return v;
+    return __atomic_exchange_n(&flag_reload, false, __ATOMIC_ACQ_REL);
 }
 
 bool connector_events_poll(struct connector_event_s *out)

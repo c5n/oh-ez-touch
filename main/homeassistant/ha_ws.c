@@ -258,6 +258,14 @@ static bool read_header(struct ha_ws_s *ws, struct ha_ws_header_s *h)
     {
         int rc = ha_ws_decode_header(buf, have, h);
 
+        /* RFC 6455 5.1: a server does not mask its frames, and a client
+         * closes the connection when it does. */
+        if (rc == 1 && h->masked)
+        {
+            ESP_LOGW(TAG, "refused a masked frame from the server");
+            return false;
+        }
+
         if (rc == 1)
             return true;
 

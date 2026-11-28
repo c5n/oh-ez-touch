@@ -651,6 +651,22 @@ static void test_arena_view_never_crashes(void)
     TEST_ASSERT_TRUE_MESSAGE(loaded, "never loaded");
 }
 
+/* An oversized request fails, also where rounding up would wrap to 0. */
+static void test_arena_huge_request(void)
+{
+    HaArena a;
+
+    a.begin(arena_mem, 256);
+
+    void *p = a.allocate(16);
+
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_NULL(a.allocate(SIZE_MAX));
+    TEST_ASSERT_NULL(a.allocate(SIZE_MAX - 2));
+    TEST_ASSERT_NULL(a.reallocate(p, SIZE_MAX));
+    TEST_ASSERT_NULL(a.reallocate(p, 257));
+}
+
 void test_ha_model_run(void)
 {
     RUN_TEST(test_ws_header_lengths);
@@ -672,4 +688,5 @@ void test_ha_model_run(void)
     RUN_TEST(test_arena_older_block);
     RUN_TEST(test_arena_peaks);
     RUN_TEST(test_arena_view_never_crashes);
+    RUN_TEST(test_arena_huge_request);
 }

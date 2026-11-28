@@ -48,6 +48,10 @@ class HaArena : public ArduinoJson::Allocator
 
     void *allocate(size_t size) override
     {
+        /* Before round_up(), which wraps to 0 near SIZE_MAX. */
+        if (size > cap)
+            return NULL;
+
         size = round_up(size);
 
         if (size > cap || used + HEADER > cap - size)
@@ -76,6 +80,9 @@ class HaArena : public ArduinoJson::Allocator
     {
         if (ptr == NULL)
             return allocate(size);
+
+        if (size > cap)
+            return NULL;
 
         uint8_t *block = (uint8_t *)ptr;
         size_t   old = size_of(block);
