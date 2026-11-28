@@ -108,6 +108,8 @@ OHEZ_BLE_FIXTURE=1 ./build/linux/oh-ez-touch.elf
 
 Die Testdaten sind standardmäßig deaktiviert. Die Messwerte werden an einen Broker veröffentlicht. Ein Simulator, der erfundene Daten in einen Anwesenheitsverlauf schreiben würde, wäre schlimmer als einer, der nichts tut.
 
+`OHEZ_LIGHT=<0..4095>` gibt dem Home-Assistant-Build (`build/linux_ha`) einen Lichtsensor mit diesem Messwert, wie auf dem Cheap Yellow Display. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md#lichtsensor).
+
 `OHEZ_OUTPUTS=1` stattet den Simulator mit drei Relais und einer dreikanaligen Stimmungsbeleuchtung aus. Sie existieren nur als Protokollzeilen. Das genügt, um die MQTT-Themen auf einem Desktop gegen einen echten Broker zu testen.
 
 `OHEZ_SETTINGS` öffnet beim Start den Einstellungsbildschirm auf der angegebenen Seite. Der Wert ist ein Abschnitt (`theme`, `audio`, `info`, `wlan`, `openhab`, `mqtt`, `sensors`, `device`, `touch`, `time`) oder ein Menü (`settings`, auch `index` und `system`):

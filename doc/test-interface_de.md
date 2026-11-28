@@ -181,6 +181,13 @@ tools/ohez_ctl.py calibrate result
             "text": "http://...", "hidden": false, "restart": true }
 ```
 
+In einem Home-Assistant-Build ist `message` die Nachricht aus Home Assistant, wenn eine angezeigt wird. Sie wird getrennt von `banner` gemeldet, weil beide gleichzeitig zu sehen sein können. `queued` zählt die angezeigte Nachricht und die dahinter wartenden. Das Häkchen, das sie schließt, sitzt am rechten Ende ihrer Titelleiste.
+
+```json
+"message": { "kind": "error", "topic": "Haus-Doktor (+1)",
+             "text": "Wasser im Keller", "queued": 2 }
+```
+
 `hidden` ist wahr, sobald die Falt-Schaltfläche des Felds gedrückt wurde. Der Hinweis ist weiterhin geöffnet und wird weiterhin gemeldet, denn der einzige Weg zurück zu ihm ist das Hinweis-Symbol, das der Frame anzeigt, solange ein Banner existiert: eine Glocke, ein Warndreieck oder ein Kreuz oben rechts in der Statuszeile aller Theme-Familien außer LCARS. Dort leuchtet stattdessen die unterste Zelle seiner Leiste auf. Durch Tippen auf dieses Symbol werden alle eingeklappten Felder wieder ausgeklappt.
 
 `restart` ist wahr, wenn das Feld in seiner Fußzeile eine **Restart**-Schaltfläche enthält. Das ist bei den beiden Fehlern der Fall, die das Panel nicht selbst beheben kann: „WLAN NOT CONNECTED“ und „SITEMAP ACCESS FAILED“. Dahinter gibt es keine Bestätigung – das Feld selbst ist die Aufforderung. **Tippe nicht per Skript darauf**, es sei denn, ein Neustart des Ziels ist beabsichtigt. Im Simulator beendet der Neustart den Prozess.

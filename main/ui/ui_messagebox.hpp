@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <lvgl.h>
 
+#include "sdkconfig.h"
+
 /* A message box shown over the UI, e.g. for WLAN state changes.
  *
  * Under LVGL v7 this was an lv_msgbox used purely as a styled text panel, and
@@ -40,7 +42,26 @@ public:
      * already showing does nothing at all: no sound, and a folded box stays
      * folded. See `said` below for why that is load-bearing. */
     void create(enum messagebox_type_e type, const char *topic,
-                const char *text, uint16_t timeout);
+                const char *text, uint16_t timeout, bool annunciate = true);
+
+    /* Make the title bar's button close the box instead of folding it away,
+     * and wear a check mark instead of a minus. For a message that somebody
+     * acknowledges by closing it -- ui_notify.cpp's -- rather than a fault
+     * report that stays until its cause is gone. Kept across create() calls;
+     * takeClosed() says whether a close happened since it was last asked;
+     * the box is hidden then, and the owner calls destroy() or create(). */
+    void setCloses(bool closes);
+    bool takeClosed(void)
+    {
+        bool c = closed;
+
+        closed = false;
+        return c;
+    }
+
+    /* An image above the text, or none with NULL. Called after create(); the
+     * descriptor must outlive the box or the next setIcon(). */
+    void setIcon(const lv_image_dsc_t *dsc);
 
     /* Offer a restart, as a button in the box's footer.
      *
@@ -111,6 +132,14 @@ private:
     /* The one button, at the right-hand end of the title bar. Kept because
      * restyle() re-sizes it from the theme's face; see the comment there. */
     lv_obj_t *fold_btn = NULL;
+    lv_obj_t *fold_glyph = NULL;
+
+    /* The image of setIcon(), made on the first one. */
+    lv_obj_t *icon = NULL;
+
+    /* setCloses(), and whether a close happened that nobody has asked about. */
+    bool closes = false;
+    bool closed = false;
 
     /* The footer and the Restart button that is its only child. Built with the
      * box and hidden until a message asks for them, rather than made and
@@ -181,5 +210,8 @@ private:
  * be on screen without the other. */
 extern Messagebox messagebox;            /* main.cpp */
 extern Messagebox openhab_ui_messagebox; /* openhab_ui.cpp */
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+extern Messagebox notify_messagebox;     /* ui_notify.cpp: messages from Home Assistant */
+#endif
 
 #endif

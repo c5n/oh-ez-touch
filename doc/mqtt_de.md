@@ -6,6 +6,7 @@ Der Client veröffentlicht, was das Bedienfeld über sich selbst weiß. Er abonn
 - ein Topic, das einen Klang abspielt,
 - auf einem Board, das über sie verfügt, Topics zur Steuerung der Relais und LEDs,
 - und bei eingeschalteter Home-Assistant-Discovery den Installationsbefehl und die Release-Ankündigung des Firmware-Updates. Siehe [Home-Assistant-Discovery](#home-assistant-discovery).
+- In einem Home-Assistant-Build die Nachricht für die Anzeige, ihren Löschbefehl und das Wecken der Anzeige. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md).
 
 MQTT ist standardmäßig deaktiviert. Die Einstellungen befinden sich auf der `MQTT`-Seite des Einstellungsbildschirms und in der Weboberfläche.
 
@@ -50,6 +51,10 @@ Jedes Topic beginnt mit `<base topic>/<hostname>`. Mit den Standardwerten ist da
 | `relay/<n>` | bei Änderung und bei Verbindung | `ON` oder `OFF`. Nur auf Boards mit Relais. |
 | `led/<name>` | bei Änderung und bei Verbindung | `0` bis `100`. Nur auf Boards mit LEDs. |
 | `ble/...` | bei Erkennung und in jedem Scanfenster | Eine Gruppe Topics pro BLE-Sender in Reichweite. Siehe [Bluetooth-LE-Beacons](ble_de.md). Erfordert, dass **Nach BLE-Beacons suchen** aktiviert ist. |
+| `sensor/light` | jedes Intervall | Roher ADC-Wert des Lichtsensors, 0 bis 4095. Nur Cheap Yellow Display, nur Home-Assistant-Build. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md#lichtsensor). |
+| `ble/near` | jedes Fenster | `ON`, solange ein Beacon aus **Presence beacons** nah ist. Nur Home-Assistant-Build. Siehe [Bekannte BLE-Beacons](notify-presence_de.md#bekannte-ble-beacons). |
+| `message/shown` | bei Änderung und bei Verbindung | `ON`, solange eine Nachricht aus Home Assistant angezeigt wird. Nur Home-Assistant-Build. |
+| `message/event` | wenn eine Nachricht am Panel geschlossen wird | `{"event_type":"dismissed","id":"..."}`, nie retained. Nur Home-Assistant-Build. |
 | `update/state` | bei Verbindung, bei Änderung, während einer Installation | Der Zustand der Firmware-Update-Entität als JSON. Erfordert, dass **Discovery und Updates veröffentlichen** aktiviert ist. Siehe [Home-Assistant-Discovery](#home-assistant-discovery). |
 
 Alles wird mit QoS 0 veröffentlicht. Alles wird beibehalten, sofern **Veröffentlichte Werte beibehalten** nicht deaktiviert ist. Jedes Topic enthält den aktuellen Wert eines Zustands. Ein Subscriber, der eine Aktualisierung verpasst hat, benötigt den neuesten Wert, nicht den verpassten. Dafür dient Retain. Das Topic `status` wird immer beibehalten, unabhängig von der Einstellung. Sein Last Will `offline` ist beibehalten. Ein nicht beibehaltenes `online` würde daher für jeden später verbundenen Subscriber `offline` auf dem Broker stehen lassen.
@@ -193,6 +198,11 @@ Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/confi
 | LED `<name>` | `light`, Helligkeit 0 bis 100 | `led/<name>`, `led/<name>/set` | pro LED |
 | Door chime | `button` | `sound/set`, Payload `door_chime` | das Board einen Summer hat |
 | Sound | `notify` | `sound/set`, die Nachricht ist der Name des Klangs | das Board einen Summer hat |
+| Message, Clear messages, Message shown, Message closed | `notify`, `button`, `binary_sensor`, `event` | `message/...` | immer. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md). |
+| Activity | `binary_sensor`, occupancy | `ui/activity` | immer |
+| Wake display | `button` | `display/wake` | immer |
+| Beacon near | `binary_sensor`, presence | `ble/near` | **Nach BLE-Beacons suchen** an ist und **Presence beacons** nicht leer ist |
+| Light sensor | `sensor` (Diagnose) | `sensor/light` | das Board einen Lichtsensor hat (CYD) |
 | Firmware | `update` | `update/state`, `update/install` | immer |
 
 Die BLE-Anzahl ist eine Entität, nicht eine pro Beacon. Ein Beacon, der nur vorbeikommt, würde sonst für immer eine Entität hinterlassen. Die Topics pro Beacon gibt es weiterhin für alle, die eine Entität pro Beacon wollen.

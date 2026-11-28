@@ -293,6 +293,16 @@ and not one `"topic\ntext"` string.
             "text": "http://...", "hidden": false, "restart": true }
 ```
 
+In a Home Assistant build, `message` is the message from Home Assistant, when
+one is up. It is reported apart from `banner`, because both can be up at the
+same time. `queued` counts the shown message and the ones waiting behind it.
+The check mark that closes it is at the right end of its title bar.
+
+```json
+"message": { "kind": "error", "topic": "Haus-Doktor (+1)",
+             "text": "Wasser im Keller", "queued": 2 }
+```
+
 `hidden` is true once the box's fold button has been pressed. It is still up,
 and still reported, because the only way back to it is the notice glyph the
 frame shows while a banner exists -- a bell, a warning triangle or a cross, in

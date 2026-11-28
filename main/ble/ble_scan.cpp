@@ -80,6 +80,10 @@
 #include "port/port_sys.h"
 #include "ui/ui_activity.h"
 
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+#include "ble_presence.h"
+#endif
+
 #include <stdio.h>
 #include <string.h>
 
@@ -153,6 +157,30 @@ static bool     ble_available = false;
 static uint64_t next_window = 0;
 static bool     window_open = false;
 static bool     was_connected = false;
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+/* ------------------------------------------------------------------ presence
+ *
+ * `ble/near`: ON while one of the beacons in the setting "Presence beacons" is
+ * near, which is a window's mean RSSI at or above "Near at or above". It goes
+ * OFF "Forget after" seconds after the last window that heard one near -- the
+ * same hold that forgets an advertiser. Home Assistant sees it as a presence
+ * binary_sensor (mqtt/ohez_discovery.cpp). Published at the end of every
+ * window while the list is set; cleared once when the list is emptied.
+ *
+ * The settings are copied under the lock at the end of a window: the list is
+ * a string, and the web server's task may be writing it. */
+static struct
+{
+    char list[sizeof(((config_item_t *)0)->ble.near_list)];
+    int  rssi;
+    bool wake;
+} near_cfg;
+
+static struct ble_presence_s presence;
+static bool                  near_heard = false;
+static bool                  near_on_broker = true; /* unknown at boot: clear once */
+#endif
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -531,6 +559,14 @@ static void window_close(const config_item_t &item)
             e->have_rssi = true;
             e->rssi_sum = 0;
             e->rssi_count = 0;
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+            /* Heard in this window, so this window's mean: a beacon that has
+             * gone quiet keeps its last RSSI, and must not keep presence. */
+            if (near_cfg.list[0] != '\0' && mean >= near_cfg.rssi
+                && ble_presence_listed(near_cfg.list, e->key, e->beacon.id))
+                near_heard = true;
+#endif
         }
 
         if (now - e->last_seen >= expire_ms)
@@ -565,6 +601,39 @@ static void window_close(const config_item_t &item)
     snprintf(value, sizeof(value), "%u", (unsigned)port_ble_dropped());
     ohez_mqtt_publish_value("ble/dropped", value);
 }
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+static void presence_window(const config_item_t &item)
+{
+    bool heard = near_heard;
+
+    near_heard = false;
+
+    if (near_cfg.list[0] == '\0')
+    {
+        memset(&presence, 0, sizeof(presence));
+
+        if (near_on_broker && ohez_mqtt_clear_value("ble/near"))
+            near_on_broker = false;
+
+        return;
+    }
+
+    bool changed = ble_presence_update(&presence, heard, port_millis(),
+                                       (uint64_t)item.ble.expire * 1000);
+
+    if (ohez_mqtt_publish_value("ble/near", presence.near ? "ON" : "OFF"))
+        near_on_broker = true;
+
+    if (changed == false)
+        return;
+
+    ESP_LOGI(TAG, "a presence beacon is %s", presence.near ? "near" : "gone");
+
+    if (presence.near && near_cfg.wake)
+        ohez_display_wake();
+}
+#endif
 
 /* ---------------------------------------------------------------------- API */
 
@@ -641,7 +710,20 @@ void ble_scan_loop(Config &config)
         if (finished == true)
         {
             window_open = false;
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+            config.lock();
+            strlcpy(near_cfg.list, item.ble.near_list, sizeof(near_cfg.list));
+            near_cfg.rssi = item.ble.near_rssi;
+            near_cfg.wake = item.ble.near_wake;
+            config.unlock();
+#endif
+
             window_close(item);
+
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+            presence_window(item);
+#endif
         }
 
         return;

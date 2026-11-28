@@ -22,6 +22,15 @@
 
 bool Messagebox::covered = false;
 
+/* Every box there is, for the statics that act on all of them. */
+static Messagebox *const all_boxes[] = {
+    &messagebox,
+    &openhab_ui_messagebox,
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    &notify_messagebox,
+#endif
+};
+
 /* FNV-1a over the topic and the text, seeded with the severity. See `said`. */
 static uint32_t hash(const char *text, uint32_t seed)
 {
@@ -129,10 +138,10 @@ void Messagebox::build(void)
                      ui_style_selector(LV_PART_MAIN, LV_STATE_PRESSED));
     ui_motion_pressable(fold_btn);
 
-    lv_obj_t *glyph = lv_label_create(fold_btn);
+    fold_glyph = lv_label_create(fold_btn);
 
-    lv_label_set_text(glyph, LV_SYMBOL_MINUS);
-    lv_obj_center(glyph);
+    lv_label_set_text(fold_glyph, closes ? LV_SYMBOL_OK : LV_SYMBOL_MINUS);
+    lv_obj_center(fold_glyph);
 
     /* Minimise rather than close, and it says so: LV_SYMBOL_CLOSE is what the
      * indicator wears for an error, and the two must not be the same glyph.
@@ -286,12 +295,12 @@ void Messagebox::restyle(void)
 
 void Messagebox::restyle_all(void)
 {
-    messagebox.restyle();
-    openhab_ui_messagebox.restyle();
+    for (Messagebox *b : all_boxes)
+        b->restyle();
 }
 
 void Messagebox::create(enum messagebox_type_e type, const char *topic,
-                        const char *text, uint16_t timeout)
+                        const char *text, uint16_t timeout, bool annunciate)
 {
     if (mb == NULL)
     {
@@ -344,7 +353,9 @@ void Messagebox::create(enum messagebox_type_e type, const char *topic,
          * which is why the unfold and the sound share it. */
         folded = false;
 
-        if (type == WARNING)
+        if (annunciate == false)
+            ;
+        else if (type == WARNING)
             BEEPER_EVENT_WARNING();
         else if (type == ERROR)
             BEEPER_EVENT_ERROR();
@@ -363,6 +374,41 @@ void Messagebox::create(enum messagebox_type_e type, const char *topic,
 
     refresh();
     refresh_notice();
+}
+
+void Messagebox::setCloses(bool c)
+{
+    closes = c;
+
+    if (fold_glyph != NULL)
+        lv_label_set_text(fold_glyph, closes ? LV_SYMBOL_OK : LV_SYMBOL_MINUS);
+}
+
+void Messagebox::setIcon(const lv_image_dsc_t *dsc)
+{
+    if (mb == NULL)
+        return;
+
+    if (dsc == NULL)
+    {
+        if (icon != NULL)
+            lv_obj_set_hidden(icon, true);
+        return;
+    }
+
+    if (icon == NULL)
+    {
+        /* Above the text: the content area is a flex column, and the label
+         * was its first child. */
+        icon = lv_image_create(lv_msgbox_get_content(mb));
+        lv_obj_move_to_index(icon, 0);
+        lv_obj_set_style_align(icon, LV_ALIGN_TOP_MID, 0);
+        lv_obj_set_flex_align(lv_msgbox_get_content(mb), LV_FLEX_ALIGN_START,
+                              LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    }
+
+    lv_image_set_src(icon, dsc);
+    lv_obj_set_hidden(icon, false);
 }
 
 void Messagebox::offerRestart(void)
@@ -406,6 +452,8 @@ void Messagebox::destroy(void)
         title = NULL;
         body = NULL;
         fold_btn = NULL;
+        fold_glyph = NULL;
+        icon = NULL;
         footer = NULL;
         restart_btn = NULL;
         topic[0] = '\0';
@@ -447,6 +495,18 @@ void Messagebox::refresh(void) const
 
 void Messagebox::fold(void)
 {
+    if (closes)
+    {
+        /* Acknowledged, not folded: hidden here and taken down by the owner,
+         * which learns it from takeClosed() and decides what comes next --
+         * the next message, or nothing. Not destroyed here: this runs inside
+         * the button's own click event, and the button is part of the box. */
+        BEEPER_EVENT_CANCEL();
+        closed = true;
+        lv_obj_set_hidden(mb, true);
+        return;
+    }
+
     folded = true;
 
     /* The sound a dismissal makes elsewhere in this UI -- the settings
@@ -462,10 +522,9 @@ void Messagebox::fold_event(lv_event_t *e)
 
 void Messagebox::unfold(void)
 {
-    Messagebox *all[] = {&messagebox, &openhab_ui_messagebox};
-    bool        any = false;
+    bool any = false;
 
-    for (Messagebox *b : all)
+    for (Messagebox *b : all_boxes)
     {
         if (b->mb == NULL || b->folded == false)
             continue;
@@ -486,19 +545,18 @@ void Messagebox::cover(bool is_covered)
 {
     covered = is_covered;
 
-    messagebox.refresh();
-    openhab_ui_messagebox.refresh();
+    for (Messagebox *b : all_boxes)
+        b->refresh();
 }
 
 void Messagebox::refresh_notice(void)
 {
-    const Messagebox *all[] = {&messagebox, &openhab_ui_messagebox};
     enum ui_notice_e notice = UI_NOTICE_NONE;
 
     /* The louder of the two, rather than the first one up. They are
      * independent -- a sitemap error and a WLAN warning can be raised in
      * either order -- and one indicator cannot say both. */
-    for (const Messagebox *b : all)
+    for (const Messagebox *b : all_boxes)
     {
         if (b->isUp() == false)
             continue;

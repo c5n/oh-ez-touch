@@ -36,6 +36,9 @@
 #include "ui/ui_calibration.hpp"
 #include "ui/ui_frame_stats.h"
 #include "ui/ui_messagebox.hpp"
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+#include "ui/ui_notify.hpp"
+#endif
 #include "ui/ui_pin.hpp"
 #include "ui/ui_screen.hpp"
 #include "ui/ui_settings.hpp"
@@ -207,6 +210,23 @@ static void add_banner(JsonDocument &doc)
     banner["restart"] = up->offersRestart();
 }
 
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+/* The message from Home Assistant, apart from the banner: it can be up at the
+ * same time as a WLAN warning, and a test wants to see both. */
+static void add_message(JsonDocument &doc)
+{
+    if (notify_messagebox.isUp() == false)
+        return;
+
+    JsonObject msg = doc["message"].to<JsonObject>();
+
+    msg["kind"]   = banner_kind_name(notify_messagebox.getKind());
+    msg["topic"]  = notify_messagebox.getTopic();
+    msg["text"]   = notify_messagebox.getText();
+    msg["queued"] = ui_notify_count();
+}
+#endif
+
 const char *testif_cmd_screen(const testif_cmd_t *cmd, char *out, size_t out_size)
 {
     (void)cmd;
@@ -275,6 +295,9 @@ const char *testif_cmd_screen(const testif_cmd_t *cmd, char *out, size_t out_siz
     backlight["phase"]      = BacklightControl::phaseName(tft_backlight.currentPhase());
 
     add_banner(doc);
+#if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
+    add_message(doc);
+#endif
 
     return emit(doc, out, out_size);
 }

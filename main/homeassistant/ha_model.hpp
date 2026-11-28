@@ -195,4 +195,7 @@ void ha_entity_panel_state(const struct ha_entity_s *e, char *out, size_t out_si
 size_t ha_command_message(const struct ha_entity_s *e, const char *command, uint32_t id,
                           char *out, size_t out_size);
 
+/** The name in the panel's icon set for a common "mdi:..." icon, or NULL. */
+const char *ha_icon_from_mdi(const char *mdi);
+
 #endif /* HA_MODEL_HPP */

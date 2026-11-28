@@ -14,6 +14,15 @@
  *   light   led_<name>                       led/<name>      per LED, 0..100
  *   button  chime                            sound/set       a buzzer
  *   notify  sound                            sound/set       a buzzer
+ *   notify  message                          message/set     always
+ *   button  message_clear                    message/clear   always
+ *   binary_sensor message_shown              message/shown   always
+ *   event   message_event                    message/event   always
+ *   binary_sensor activity                   ui/activity     always
+ *   button  wake                             display/wake    always
+ *   binary_sensor ble_near                   ble/near        beacon scan on,
+ *                                                            and a beacon list
+ *   sensor  light                            sensor/light    a light sensor
  *   update  firmware                         update/...      always
  *
  * The beacon count only, not one entity per beacon: a beacon in range for a
@@ -32,6 +41,7 @@
 #include "mqtt/ohez_update.hpp"
 #include "peripherals/relay.hpp"
 #include "port/port_led.h"
+#include "port/port_light.h"
 #include "port/port_net.h"
 #include "version.h"
 
@@ -138,6 +148,14 @@ enum fixed_e
     E_UPTIME,
     E_CHIME,
     E_SOUND,
+    E_MESSAGE,
+    E_MESSAGE_CLEAR,
+    E_MESSAGE_SHOWN,
+    E_MESSAGE_EVENT,
+    E_ACTIVITY,
+    E_WAKE,
+    E_BLE_NEAR,
+    E_LIGHT,
     E_FIXED_COUNT
 };
 
@@ -162,6 +180,29 @@ static const struct ha_entity_s fixed_entities[E_FIXED_COUNT] = {
     /* Any sound of the theme: the message is its name, "notify" or "error". */
     {"notify", "sound", "Sound", NULL, "sound/set", NULL, NULL, NULL, NULL, "mdi:volume-high",
      NULL},
+    /* A message on the screen: plain text from notify.send_message, or the
+     * JSON of doc/homeassistant.md through mqtt.publish. */
+    {"notify", "message", "Message", NULL, "message/set", NULL, NULL, NULL, NULL,
+     "mdi:message-text", NULL},
+    {"button", "message_clear", "Clear messages", NULL, "message/clear", NULL, NULL, NULL, NULL,
+     "mdi:message-off", "\"pl_prs\":\"all\""},
+    {"binary_sensor", "message_shown", "Message shown", "message/shown", NULL, NULL, NULL, NULL,
+     NULL, "mdi:message-alert", NULL},
+    /* Somebody closed a message on the panel. Not retained, so Home
+     * Assistant does not read an old one as new after its restart. */
+    {"event", "message_event", "Message closed", "message/event", NULL, NULL, NULL, NULL, NULL,
+     "mdi:message-check", "\"evt_typ\":[\"dismissed\"]"},
+    /* Somebody is touching the panel: the ten-second window of ui/activity. */
+    {"binary_sensor", "activity", "Activity", "ui/activity", NULL, "occupancy", NULL, NULL, NULL,
+     NULL, NULL},
+    {"button", "wake", "Wake display", NULL, "display/wake", NULL, NULL, NULL, NULL,
+     "mdi:monitor-shimmer", "\"pl_prs\":\"wake\""},
+    {"binary_sensor", "ble_near", "Beacon near", "ble/near", NULL, "presence", NULL, NULL, NULL,
+     NULL, NULL},
+    /* Raw ADC counts of the CYD's light-dependent resistor: no unit, no
+     * device class -- it is not lux. */
+    {"sensor", "light", "Light sensor", "sensor/light", NULL, NULL, NULL, "measurement",
+     "diagnostic", "mdi:brightness-6", NULL},
 };
 
 /* FNV-1a, for announced_hash. */
@@ -188,12 +229,14 @@ static bool walk(bool remove, bool force)
 
     bool bme = false;
     bool ble = false;
+    bool ble_near = false;
 
     if (disc_config != NULL)
     {
         disc_config->lock();
         bme = disc_config->item.sensors.bme280.use;
         ble = disc_config->item.ble.enabled;
+        ble_near = disc_config->item.ble.near_list[0] != '\0';
         disc_config->unlock();
     }
 
@@ -214,6 +257,14 @@ static bool walk(bool remove, bool force)
     has[E_UPTIME] = true;
     has[E_CHIME] = buzzer;
     has[E_SOUND] = buzzer;
+    has[E_MESSAGE] = true;
+    has[E_MESSAGE_CLEAR] = true;
+    has[E_MESSAGE_SHOWN] = true;
+    has[E_MESSAGE_EVENT] = true;
+    has[E_ACTIVITY] = true;
+    has[E_WAKE] = true;
+    has[E_BLE_NEAR] = ble && ble_near;
+    has[E_LIGHT] = port_light_available();
 
     /* Everything a config is made of that can change while the firmware
      * runs: the node, the prefix in "~", the address in the device block,

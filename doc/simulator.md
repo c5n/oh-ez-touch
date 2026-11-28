@@ -192,6 +192,10 @@ The fixture is off by default. The readings are published to a broker. A
 simulator that wrote invented data into a presence history would be worse
 than one that does nothing.
 
+`OHEZ_LIGHT=<0..4095>` gives the Home Assistant build (`build/linux_ha`) a
+light sensor with that reading, as on the Cheap Yellow Display. See
+[Messages and presence](notify-presence.md#light-sensor).
+
 `OHEZ_OUTPUTS=1` gives the simulator three relays and a three-channel mood
 light. They exist only as log lines. This is enough to exercise the MQTT
 topics against a real broker on a desktop.

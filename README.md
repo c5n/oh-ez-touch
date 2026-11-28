@@ -99,6 +99,7 @@ enter the server, an access token and the dashboard instead; see
 | [doc/homeassistant.md](doc/homeassistant.md) | The Home Assistant build: setup, dashboard to tiles, limits |
 | [doc/mqtt.md](doc/mqtt.md) | MQTT topics, remote configuration, sounds, relays and LEDs, Home Assistant discovery |
 | [doc/ble.md](doc/ble.md) | Bluetooth LE beacon scanner |
+| [doc/notify-presence.md](doc/notify-presence.md) | Home Assistant build: messages on the panel, activity, known beacons, display wake |
 | [doc/update.md](doc/update.md) | Over-the-air updates, fleet rollout, updates from Home Assistant, recovery firmware |
 | [doc/simulator.md](doc/simulator.md) | The desktop simulator |
 | [doc/devmgr.md](doc/devmgr.md) | The web-based fleet manager |

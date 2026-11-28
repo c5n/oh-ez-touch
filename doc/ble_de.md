@@ -145,6 +145,10 @@ die Frage, für die der Scanner gedacht ist, bereits beantwortet. Empfangene
 Daten eines verkürzten Zeitfensters werden wie alle anderen gemittelt und
 veröffentlicht.
 
+## Anwesenheit bekannter Beacons
+
+In einem Home-Assistant-Build macht die Einstellung **Presence beacons** den Scanner zum Anwesenheitssensor: `ble/near` ist `ON`, solange ein eingetragener Beacon nah ist, und kann die Anzeige wecken. Siehe [Bekannte BLE-Beacons](notify-presence_de.md#bekannte-ble-beacons).
+
 ## Testen ohne Hardware
 
 Der Simulator kann die einkompilierten Ankündigungs-Fixtures bereitstellen:

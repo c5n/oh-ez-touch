@@ -40,6 +40,11 @@ relays, LEDs, beeper and a firmware update entity, when MQTT is on and Home
 Assistant's MQTT integration uses the same broker. See
 [Home Assistant discovery](mqtt.md#home-assistant-discovery).
 
+Home Assistant can also show messages on the panel, wake its display, and
+read what the panel senses: a touch, a known BLE beacon nearby, the light
+level on the Cheap Yellow Display. See
+[Messages and presence](notify-presence.md).
+
 ### Changing a panel from openHAB to Home Assistant, or back
 
 A panel keeps its settings in `config.json`. A Home Assistant build reads
