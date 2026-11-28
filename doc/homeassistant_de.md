@@ -1,0 +1,226 @@
+# Home Assistant
+
+Ein Home-Assistant-Build der Firmware zeigt statt einer openHAB-Sitemap ein
+Lovelace-Dashboard von Home Assistant. Dieses Dokument beschreibt die
+Einrichtung des Servers, wie das Panel ein Dashboard in Kacheln umsetzt und
+was es nicht unterstützt. Wie die Firmware gebaut wird, steht unter
+[Bauen](building_de.md#builds-für-home-assistant), wie der Connector intern
+arbeitet, unter [Architektur](architecture_de.md#die-connector-grenze).
+
+## Einrichtung
+
+1. Bauen und flashen Sie ein Home-Assistant-Target, zum Beispiel
+   `arduitouch_ha`.
+2. Öffnen Sie in Home Assistant Ihr Benutzerprofil, Reiter **Sicherheit**, und
+   erstellen Sie ein **langlebiges Zugriffstoken**. Kopieren Sie es; Home
+   Assistant zeigt es nur einmal an.
+3. Legen Sie ein Dashboard für das Panel an: **Einstellungen > Dashboards >
+   Dashboard hinzufügen**, „Neues Dashboard von Grund auf“. Merken Sie sich
+   seine URL, zum Beispiel `ohez-panel` in
+   `http://homeassistant:8123/ohez-panel`.
+4. Öffnen Sie auf dem Panel oder in seiner Weboberfläche den Abschnitt
+   **Home Assistant** und tragen Sie ein:
+
+   | Einstellung | Wert |
+   | --- | --- |
+   | Host | die Adresse von Home Assistant, am besten in Ziffern (`192.168.1.10`) |
+   | Port | `8123` |
+   | Access token | das Token aus Schritt 2 |
+   | Dashboard | der URL-Teil aus Schritt 3, leer für das Standard-Dashboard |
+
+Das Panel verbindet sich mit `ws://<host>:<port>/api/websocket`. Es verwendet
+nur unverschlüsseltes HTTP: Ein Home Assistant, der nur über HTTPS erreichbar
+ist (zum Beispiel über Nabu Casa), funktioniert nicht. Der ESP32 hat neben dem
+Display keinen Heap für TLS.
+
+Das Standard-Dashboard funktioniert erst, nachdem es einmal bearbeitet wurde
+(„Kontrolle übernehmen“): Solange Home Assistant es selbst erzeugt, speichert
+es keine Konfiguration, und das Panel meldet im Log „Home Assistant has no
+configuration for dashboard“. Ein eigenes kleines Dashboard für das Panel ist
+in jedem Fall zu empfehlen.
+
+### Ein Panel von openHAB auf Home Assistant umstellen oder zurück
+
+Ein Panel speichert seine Einstellungen in `config.json`. Ein
+Home-Assistant-Build liest und schreibt den Abschnitt `homeassistant`, ein
+openHAB-Build den Abschnitt `openhab`. Jeder Build schreibt `config.json` ohne
+den Abschnitt des anderen Builds, sobald er die Einstellungen speichert (vom
+Panel, über die Weboberfläche, die REST-API oder MQTT). Ein openHAB-Build, der
+danach wieder auf ein solches Panel kommt, startet mit den openHAB-Vorgaben:
+Server, Port, Sitemap und die Türklingel-Einstellungen sind verloren. Die
+übrigen Einstellungen (WLAN, MQTT, Theme, BLE) bleiben erhalten.
+
+Sichern Sie die Einstellungen, bevor Sie den Connector eines Panels wechseln:
+über die Weboberfläche oder mit `GET /api/config`. `tools/batchupdate.py` und
+der Gerätemanager spielen kein Image des anderen Connectors auf; flashen Sie es
+über die serielle Schnittstelle oder senden Sie es an `/update`.
+
+## Vom Dashboard zu den Kacheln
+
+Eine Seite zeigt höchstens sechs Kacheln. Jede Ansicht (View) des Dashboards
+ist eine Seite. Die erste Ansicht ist die Startseite.
+
+Das Panel liest die Karten einer Ansicht in ihrer Reihenfolge und erzeugt
+Kacheln, bis sechs voll sind:
+
+| Karte | Kacheln |
+| --- | --- |
+| `tile`, `button`, `entity`, `light`, `thermostat`, `media-control`, `picture-entity` und jede andere Karte mit einer `entity` | eine Kachel für die Entität |
+| `entities`, `glance` | eine Kachel pro Zeile, die eine Entität nennt |
+| `vertical-stack`, `horizontal-stack`, `grid` | die enthaltenen Karten, zwei Ebenen tief |
+| eine Karte mit `tap_action: navigate` und ohne Entität | eine Link-Kachel zu dieser Ansicht |
+| `heading`, `markdown` und andere Karten ohne Entität | keine |
+
+Eine Ansicht vom Typ `sections` funktioniert genauso: die Karten aller
+Abschnitte in ihrer Reihenfolge.
+
+Der `name` einer Karte ersetzt auf der Kachel den Anzeigenamen der Entität.
+
+Auf der Startseite liefert eine `entities`- oder `glance`-Karte, deren Titel
+der Einstellung **Clock frame** entspricht (Standard `Clock`), die
+Uhr-Elemente (bis zu drei) statt Kacheln – wie der Uhr-Frame einer
+openHAB-Sitemap.
+
+Die Startseite verlinkt die anderen Ansichten im Platz, den die Karten frei
+lassen. Eine als **Unteransicht** (subview) markierte Ansicht bekommt dort
+keinen Link; sie wird über einen Button (`tap_action: navigate`) erreicht.
+Jede Seite unterhalb der Startseite beginnt mit einer Zurück-Kachel.
+
+Beispiel:
+
+```yaml
+title: Panel
+views:
+  - title: Home
+    path: home
+    cards:
+      - type: tile
+        entity: light.ceiling_lights
+      - type: button
+        entity: switch.decorative_lights
+        name: Deko
+      - type: entities
+        title: Clock
+        entities: [sensor.outside_temperature, sensor.outside_humidity]
+      - type: tile
+        entity: cover.living_room_window
+      - type: thermostat
+        entity: climate.heatpump
+      - type: button
+        name: Media
+        tap_action:
+          action: navigate
+          navigation_path: /ohez-panel/media
+  - title: Media
+    path: media
+    subview: true
+    cards:
+      - type: media-control
+        entity: media_player.living_room
+      - type: tile
+        entity: select.speed
+```
+
+## Entitäten
+
+Domäne und Attribute einer Entität bestimmen den Kacheltyp:
+
+| Domäne | Kachel | Ein Tippen oder Bedienelement sendet |
+| --- | --- | --- |
+| `light` mit Farbe | Farbwähler | `light.turn_on` mit `hs_color` und `brightness_pct`, `light.turn_off` |
+| `light`, das dimmt | Schieberegler (0–100 %) | `light.turn_on` mit `brightness_pct`, `light.turn_off` bei 0 |
+| `light`, das nur schaltet, `switch`, `input_boolean`, `fan`, `siren`, `humidifier`, `automation`, `remote` | Schalter | `turn_on`, `turn_off` |
+| `lock` | Schalter (an = verriegelt) | `lock.lock`, `lock.unlock` |
+| `valve` | Schalter (an = offen) | `valve.open_valve`, `valve.close_valve` |
+| `scene`, `script` | Schalter, immer aus | `turn_on` |
+| `button`, `input_button` | Schalter, immer aus | `press` |
+| `cover` | Rollladen | `open_cover`, `close_cover`, `stop_cover`, `set_cover_position` |
+| `climate`, `water_heater` | Sollwert (Bereich und Schrittweite von der Entität) | `set_temperature` |
+| `number`, `input_number` | Schieberegler, im Modus `box` Sollwert | `set_value` |
+| `select`, `input_select` | Auswahl | `select_option` |
+| `media_player` | Player | `media_play`, `media_pause`, `media_next_track`, `media_previous_track` |
+| `sensor` mit einer Zahl | Zahl mit Einheit, nur lesend | nichts |
+| alles andere (`binary_sensor`, Textsensoren, `person`, `weather`, ...) | Text, nur lesend | nichts |
+
+Eine Rollladen-Kachel zählt wie openHAB: 0 ist offen, 100 ist geschlossen.
+Die Position von Home Assistant läuft umgekehrt; das Panel rechnet sie um.
+
+Ein `binary_sensor` zeigt „Open“/„Closed“ für Türen und Fenster,
+„Detected“/„Clear“ für Bewegung und Anwesenheit und sonst „On“/„Off“.
+
+Zustände werden übertragen: Das Panel abonniert die Entitäten der angezeigten
+Seite (`subscribe_entities`) und zeigt eine Änderung, sobald Home Assistant
+sie meldet. Eine Änderung des Dashboards des Panels in Home Assistant lädt die
+Seite neu. Eine Änderung eines anderen Dashboards lädt sie nicht neu.
+
+## Icons
+
+Home Assistant liefert keine Icon-Bilder. Das Panel zeichnet die Icons seines
+eingebauten Satzes (siehe [Icon-Satz](icon-set_de.md)): nach Domäne und
+Geräteklasse der Entität (eine Lampe, ein Temperatursensor, ein Garagentor),
+mit dem Zustand, wo der Satz Varianten hat (Lampe an oder aus, Dimmstufe,
+Rollladenposition). Das `icon` einer Karte wird verwendet, wenn es einer der
+gängigen `mdi:`-Namen ist, die das Panel kennt (`mdi:lightbulb`,
+`mdi:television`, `mdi:sofa`, ...). Ohne eingebauten Satz zeigen die Kacheln
+das Platzhalter-Icon.
+
+## Grenzen
+
+- Nur unverschlüsseltes HTTP und WebSocket, kein TLS.
+- Sechs Kacheln pro Seite, drei Uhr-Elemente. Karten nach der sechsten Kachel
+  werden nicht angezeigt.
+- Kein Bild einer `camera`- oder `image`-Entität und keine Türklingel.
+- Keine bedingten Karten und keine Sichtbarkeitsregeln: Eine Karte wird
+  angezeigt, ob ihre Bedingungen erfüllt sind oder nicht.
+- Kartenfunktionen (etwa ein Helligkeitsregler in einer `tile`-Karte) und
+  Kartenfarben werden nicht gelesen.
+- Höchstens acht Ansichten erhalten Link-Kacheln auf der Startseite.
+- Objekte und Arrays, die tiefer als zehn Ebenen verschachtelt sind (von der
+  Ansicht aus gezählt), werden weggelassen: zum Beispiel das `target` einer
+  Aktion in einer `tile`-Karte in zwei Stacks in einer Section. Das Panel
+  schreibt `dashboard view N: K values deeper than 10 levels left out` ins
+  Log und zeigt den Rest der Ansicht.
+- Eine Ansicht muss in den JSON-Pool des Panels passen. Das Panel liest alle
+  Karten der Ansicht, auch die nach der sechsten Kachel. Auf dem ArduiTouch
+  wird eine Ansicht mit 45 `tile`-Karten geladen, eine mit 50 nicht: Das Panel
+  zeigt die Meldung für eine fehlgeschlagene Seite und schreibt
+  `dashboard view 0: NoMemory` ins Log. Geben Sie dem Panel Ansichten mit
+  wenigen Karten.
+- Die Meldung für eine fehlgeschlagene Seite lautet weiterhin
+  „SITEMAP ACCESS FAILED“, wie in einem openHAB-Build.
+
+## Ressourcen auf dem Panel
+
+Jeder Seitenaufbau schreibt eine Logzeile auf die serielle Konsole:
+
+```text
+I (15286) connector: page "ha:ohez-panel": 6 tiles, stack low water 2220, pool peak 1980 of 7601
+```
+
+- **stack low water**: die wenigsten Bytes, die seit dem Start auf dem Stack
+  des Connector-Tasks frei waren. Der Stack hat 6144 Byte.
+- **pool peak**: das Maximum, das der JSON-Pool während des Seitenaufbaus
+  belegt hat, und die Größe des Pools. Der Pool ist der Teil des
+  12-KB-Arbeitspuffers, den die Seite frei lässt. Er nimmt jeweils eine
+  Ansicht auf; die größte Ansicht bestimmt also den Wert.
+
+Gemessen auf einem ArduiTouch 2.4" (Commit 8bb8b2f, Home Assistant 2026.11.1
+mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
+
+| Messung | Wert |
+| --- | --- |
+| Stack low water nach Seitenaufbauten | 2044 bis 2220 Byte frei von 6144 |
+| Freier Heap in Ruhe | 41 KB, größter Block 37 KB |
+| Freier Heap über 30 Minuten in Ruhe (alle 5 s) | 38,0 bis 41,6 KB, größter Block mindestens 34,8 KB |
+| Freier Heap beim Seitenaufbau (niedrigster Messwert) | 32,4 KB, größter Block 24,6 KB |
+| Pool peak: Ansicht mit 7 / 24 / 45 Karten | 1980 / 4872 / 6564 von 7601 Byte |
+| Dashboard mit 5 Ansichten und 120 Kacheln, `lovelace/config` 17,2 KB | wird geladen |
+| Letzte Ansicht eines 17,3-KB-Dashboards, nach vier Ansichten mit 30 Karten | wird geladen |
+
+Die Heap-Werte stammen aus `GET /api/status`, abgefragt alle 100 ms. Ein
+Seitenaufbau kostet kurzzeitig etwa 9 KB Heap. Ohne MQTT hat das Panel etwa
+8 KB mehr freien Heap, ohne BLE etwa 20 KB mehr.
+
+Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
+Home-Assistant-Build noch nicht auf einem Panel ausgeführt.
+

@@ -58,6 +58,27 @@
 - [ ] openhab: Send an API token. The panel sends none, so `/rest/events`,
       `/rest/sitemaps/events`, the sitemap and the item states have to be open
       to an anonymous client.
+- [x] build: Add Home Assistant build targets. A build contains exactly one
+      connector, openHAB or Home Assistant, behind `connector/connector.hpp`.
+      See [Home Assistant builds](building.md#home-assistant-builds) and
+      [The connector boundary](architecture.md#the-connector-boundary).
+- [x] homeassistant: Implement the connector. Pages from a Lovelace
+      dashboard over the WebSocket API, states through `subscribe_entities`,
+      commands through `call_service`. See [Home Assistant](homeassistant.md).
+- [x] homeassistant: Run it on a panel. ArduiTouch 2.4", BLE and MQTT on:
+      stack low water 2044 of 6144 bytes, heap 41 KB idle and 32.4 KB at
+      the lowest during a page load, a 17.2 KB dashboard loads over WLAN. A
+      view of 50 cards crashed the panel; it now fails with NoMemory. See
+      [Resources on the panel](homeassistant.md#resources-on-the-panel).
+- [ ] homeassistant: Run it on an ArduiTouch 2.8", a Lanbon L8 and a Cheap
+      Yellow Display, then let `tools/build_release.py` build their `_ha`
+      targets by default.
+- [ ] homeassistant: Read only the cards a page shows. The pool holds a
+      whole view, so a view of more than about 45 `tile` cards fails on the
+      ArduiTouch although the page shows six tiles.
+- [ ] homeassistant: Show a camera's picture, and a doorbell, as the openHAB
+      build does with an Image item.
+- [ ] homeassistant: Follow the visibility conditions of cards.
 - [x] openhab: Follow sitemap changes as well. `/rest/sitemaps/events` pushes
       formatted labels, colours and visibility, which `/rest/events` does not.
       See [The event stream](architecture.md#the-event-stream).

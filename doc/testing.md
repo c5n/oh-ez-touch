@@ -13,6 +13,18 @@ idf.py build && ./build/oh-ez-touch-host-test.elf
 
 The binary exits with the number of failures. It can be used in a script.
 
+With AddressSanitizer, in a build directory of its own:
+
+```bash
+cd test/host
+idf.py -B build_asan -DOHEZ_HOST_ASAN=ON --preview set-target linux
+idf.py -B build_asan build
+ASAN_OPTIONS=detect_leaks=0 ./build_asan/oh-ez-touch-host-test.elf
+```
+
+`detect_leaks=0`: the config tests create a `Config` per test and never
+destroy it, and LeakSanitizer reports its mutex.
+
 Every file linked out of `main/` into the tests touches neither LVGL nor the
 network. This is deliberate. The beacon parsers get raw advertisement bytes
 from the port layer (`main/port/port_ble.h`), and the multipart scanner is a
@@ -108,6 +120,24 @@ sink, so both can be tested on the host.
   progressive file, a stream cut in half, `UNDEF` and an empty body have to
   fail without leaving anything allocated. The suite also checks the choice
   of descale and pixel step for every size up to 4000x3000.
+- **test_ha_model**: the Home Assistant connector's parts without a socket,
+  in `main/homeassistant/`. The WebSocket frame header of `ha_ws.c`: the
+  three length forms, a fragmented frame, and the headers the client
+  refuses. Of `ha_model.cpp`, against real answers of Home Assistant
+  2026.11.1 in `test/host/fixtures/ha_dashboard.json` and `ha_states.json`:
+  a masonry view, a sections subview, a glance card and a stack become tiles,
+  the clock card becomes the clock items, and the home page links to the
+  other views; sixteen entities become their tile types and panel states;
+  changes as Home Assistant sends them (a light going off, a moving cover);
+  and the panel's commands become `call_service` messages. The JSON pool of
+  `ha_arena.hpp`: the newest block grows, shrinks and is freed in place, an
+  older block shrinks in place also in a full pool, a view with 40 cards
+  either loads or fails with `NoMemory` for every pool size up to 16 KB, and
+  an oversized request fails. Reading the socket (`ha_json.hpp`): a failed
+  parse leaves nothing in the pool that a later clear would follow; a card
+  and an attribute nested deeper than ArduinoJson's limit are left out
+  instead of failing the view or the change message; and the `views` of the
+  result are found, not a `views` deeper in another member or in a string.
 
 ## The visualizer's converter
 

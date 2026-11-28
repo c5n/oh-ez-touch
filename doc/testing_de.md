@@ -12,6 +12,17 @@ idf.py build && ./build/oh-ez-touch-host-test.elf
 
 Die Binärdatei beendet sich mit der Anzahl der Fehler. Sie kann in einem Skript verwendet werden.
 
+Mit AddressSanitizer, in einem eigenen Build-Verzeichnis:
+
+```bash
+cd test/host
+idf.py -B build_asan -DOHEZ_HOST_ASAN=ON --preview set-target linux
+idf.py -B build_asan build
+ASAN_OPTIONS=detect_leaks=0 ./build_asan/oh-ez-touch-host-test.elf
+```
+
+`detect_leaks=0`: Die Config-Tests legen pro Test eine `Config` an und zerstören sie nie; LeakSanitizer meldet deren Mutex.
+
 Jede aus `main/` in die Tests eingebundene Datei berührt weder LVGL noch das Netzwerk. Das ist beabsichtigt. Die Beacon-Parser erhalten rohe Ankündigungsbytes aus der Port-Schicht (`main/port/port_ble.h`), und der Multipart-Scanner ist ein Sink; deshalb können beide auf dem Host getestet werden.
 
 ### Testsuiten
@@ -32,6 +43,7 @@ Jede aus `main/` in die Tests eingebundene Datei berührt weder LVGL noch das Ne
 - **test_event_parse**: der Leser des Ereignisstreams in `main/openhab/openhab_event_parse.cpp`. Der Zeilentrenner verarbeitet über mehrere Lesevorgänge verteilte `data:`-Zeilen, CRLF-Endungen und eine zu lange Zeile, die nicht gespeichert werden kann. Der Ereignisparser verarbeitet, was openHAB 5 auf `/rest/events` sendet: eine Statusänderung, die Änderung einer Gruppe (benannt nach der Gruppe), eine Messgröße mit `°` sowohl unverändert als auch als `\u`-Escape, `NULL` und `UNDEF`, die `smarthome/`-Wurzel von openHAB 2, den Keepalive, Ereignisse ohne Statusänderung, fehlerhafte Eingaben und einen überlangen Wert.
 - **test_json_squeeze**: der Filter in `main/openhab/json_squeeze.c`, der jeden JSON-String mit mehr als 512 Byte abschneidet. Der Status eines Image-Elements ist ein Bild in Base64; openHAB fügt es in die Sitemap-Seite und in jedes Ereignis für das Widget ein. Die Testsuite verarbeitet eine Seite mit einem 60-KB-Status in Lesevorgängen von 1 Byte bis 100 KB und parst das Ergebnis. Außerdem schneidet sie an jeder Position um eine Escape-Sequenz und ein UTF-8-Zeichen herum ab und prüft, dass ein Zeilenumbruch eine neue Zeile des Ereignisstreams beginnt.
 - **test_image_decode**: der JPEG-Decoder in `main/openhab/image_decode.c` auf Basis von TJpgDec. Die Fixtures in `test/host/fixtures/` sind vierfarbige Quadranten (rot, grün, blau, weiß) mit 640x480, 800x600 und 1920x1080 Pixeln sowie eine progressive Kopie. Jedes Bild muss innerhalb des angeforderten Bereichs dekodiert werden, wobei die Farben der Quadranten an den richtigen Stellen liegen, und zwar bei Lesevorgängen beliebiger Größe. Die progressive Datei, ein halbierter Stream, `UNDEF` und ein leerer Body müssen fehlschlagen, ohne allozierten Speicher zurückzulassen. Die Testsuite prüft außerdem für alle Größen bis 4000x3000 die Wahl der Verkleinerung und des Pixelschritts.
+- **test_ha_model**: die Teile des Home-Assistant-Connectors ohne Socket in `main/homeassistant/`. Der WebSocket-Frame-Header von `ha_ws.c`: die drei Längenformen, ein fragmentierter Frame und die Header, die der Client ablehnt. Von `ha_model.cpp`, gegen echte Antworten von Home Assistant 2026.11.1 in `test/host/fixtures/ha_dashboard.json` und `ha_states.json`: Eine Masonry-Ansicht, eine Sections-Unteransicht, eine Glance-Karte und ein Stack werden zu Kacheln, die Uhr-Karte zu den Uhr-Elementen, und die Startseite verlinkt die anderen Ansichten; sechzehn Entitäten werden zu ihren Kacheltypen und Panel-Zuständen; Änderungen, wie Home Assistant sie sendet (eine Lampe geht aus, ein Rollladen fährt); und die Befehle des Panels werden zu `call_service`-Nachrichten. Der JSON-Pool von `ha_arena.hpp`: Der neueste Block wächst, schrumpft und wird an Ort und Stelle freigegeben; ein älterer Block schrumpft an Ort und Stelle, auch in einem vollen Pool; eine Ansicht mit 40 Karten wird für jede Poolgröße bis 16 KB entweder geladen oder scheitert mit `NoMemory`; und eine übergroße Anforderung scheitert. Das Lesen vom Socket (`ha_json.hpp`): Ein gescheitertes Parsen lässt nichts im Pool zurück, dem ein späteres Leeren folgen würde; eine Karte und ein Attribut, die tiefer verschachtelt sind als die Grenze von ArduinoJson, werden weggelassen, statt die Ansicht oder die Änderungsnachricht scheitern zu lassen; und gefunden werden die `views` des Ergebnisses, nicht ein `views` tiefer in einem anderen Element oder in einem String.
 
 ## Konverter des Visualizers
 
