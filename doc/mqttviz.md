@@ -27,6 +27,8 @@ it; the switch in the top bar says which.
 | `--user`        | profile | The broker username, if any                        |
 | `--password`    | profile | The broker password, if any                        |
 | `--base`        | profile | The base topic to watch (default `oheztouch`)     |
+| `--host`        | 0.0.0.0 | Address to listen on                               |
+| `--read-only`   | off     | Never publish: the page watches, but refuses to switch relays, LEDs, sounds or panel settings (HTTP 403) |
 | `--no-mqtt`     | off     | Start without connecting to the broker             |
 
 Command line arguments are written into the settings -- into the profile

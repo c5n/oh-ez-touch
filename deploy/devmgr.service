@@ -1,0 +1,21 @@
+[Unit]
+Description=OhEzTouch device manager (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=devmgr
+Group=devmgr
+ExecStart=/usr/bin/python3 /opt/oheztouch/devmgr/devmgr.py --host 127.0.0.1 --port 18088 --read-only
+Restart=on-failure
+RestartSec=10
+MemoryMax=300M
+StateDirectory=devmgr
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/devmgr
+
+[Install]
+WantedBy=multi-user.target

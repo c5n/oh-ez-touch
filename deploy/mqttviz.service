@@ -1,0 +1,21 @@
+[Unit]
+Description=OhEzTouch MQTT visualizer (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mqttviz
+Group=mqttviz
+ExecStart=/usr/bin/python3 /opt/oheztouch/mqttviz/mqttviz.py --host 127.0.0.1 --port 18089 --data-dir /var/lib/mqttviz --mqtt-host 10.29.10.4 --base oheztouch --read-only
+Restart=on-failure
+RestartSec=10
+MemoryMax=300M
+StateDirectory=mqttviz
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/mqttviz
+
+[Install]
+WantedBy=multi-user.target
