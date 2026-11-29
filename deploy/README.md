@@ -9,6 +9,7 @@ no restart, no chime, no MQTT publish.
     http://<host>:8088/                       devmgr (nginx -> 127.0.0.1:18088)
     http://<host>:8089/                       mqttviz (nginx -> 127.0.0.1:18089)
 
-Copy the three directories to /opt/oheztouch and run `deploy/install.sh`
+Copy devmgr, mqttviz, deploy and main/version.h (devmgr reads the expected
+version from it) to /opt/oheztouch and run `deploy/install.sh`
 as root. The fleet log stays off (no broker set in devmgr): the panels
 would be probed once per minute by a second recorder.
