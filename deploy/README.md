@@ -1,8 +1,9 @@
 # Deployment of devmgr and mqttviz on a Debian host
 
 Both tools need only Python 3 (tested with 3.13) and nginx.
-They run read-only (`--read-only`): no firmware update, no config save,
-no restart, no chime, no MQTT publish.
+mqttviz runs read-only (`--read-only`, no MQTT publish). devmgr can change
+panels, but nginx asks for HTTP Basic Auth on every non-GET request
+(`/etc/nginx/devmgr.htpasswd`, created on the host, never in git).
 
     /opt/oheztouch/{devmgr,mqttviz,deploy}    code, owned by root
     /var/lib/devmgr, /var/lib/mqttviz         state, owned by the service user
@@ -11,5 +12,6 @@ no restart, no chime, no MQTT publish.
 
 Copy devmgr, mqttviz, deploy and main/version.h (devmgr reads the expected
 version from it) to /opt/oheztouch and run `deploy/install.sh`
-as root. The fleet log stays off (no broker set in devmgr): the panels
-would be probed once per minute by a second recorder.
+as root. The fleet log of devmgr is set in its settings page (broker host, prefix,
+probe interval). Run only one recorder per fleet: each one probes every
+panel once per interval.

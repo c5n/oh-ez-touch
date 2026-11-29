@@ -1,15 +1,15 @@
 [Unit]
-Description=OhEzTouch device manager (read-only)
+Description=OhEzTouch device manager and fleet log
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=devmgr
 Group=devmgr
-ExecStart=/usr/bin/python3 /opt/oheztouch/devmgr/devmgr.py --host 127.0.0.1 --port 18088 --read-only
+ExecStart=/usr/bin/python3 /opt/oheztouch/devmgr/devmgr.py --host 127.0.0.1 --port 18088
 Restart=on-failure
 RestartSec=10
-MemoryMax=300M
+MemoryMax=1G
 StateDirectory=devmgr
 NoNewPrivileges=true
 ProtectSystem=strict
