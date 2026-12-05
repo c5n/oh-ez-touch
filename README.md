@@ -60,9 +60,9 @@ The user interface also runs on a Linux desktop. See
 ## Quick start
 
 ```bash
-# 1. Install ESP-IDF v6.1
+# 1. Install ESP-IDF v6.1.1
 mkdir -p ~/esp
-git -C ~/esp clone -b v6.1 --depth 1 --recursive https://github.com/espressif/esp-idf.git
+git -C ~/esp clone -b v6.1.1 --depth 1 --recursive https://github.com/espressif/esp-idf.git
 ~/esp/esp-idf/install.sh esp32
 . ~/esp/esp-idf/export.sh
 

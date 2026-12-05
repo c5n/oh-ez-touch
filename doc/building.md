@@ -1,18 +1,18 @@
 # Building and flashing
 
-This project is built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/).
+This project is built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32/).
 The same toolchain builds the firmware and the desktop simulator.
 
 Only Linux instructions are available.
 
 ## Prerequisites
 
-Install ESP-IDF **v6.1**. The version is pinned. The `linux` target that the
+Install ESP-IDF **v6.1.1**. The version is pinned. The `linux` target that the
 simulator uses is a preview feature. An IDF upgrade must be verified.
 
 ```bash
 mkdir -p ~/esp
-git -C ~/esp clone -b v6.1 --depth 1 --recursive https://github.com/espressif/esp-idf.git
+git -C ~/esp clone -b v6.1.1 --depth 1 --recursive https://github.com/espressif/esp-idf.git
 ~/esp/esp-idf/install.sh esp32
 ```
 
