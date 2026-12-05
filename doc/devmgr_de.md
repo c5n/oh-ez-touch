@@ -10,6 +10,8 @@ Die Geräte werden über die REST-API der Firmware verwaltet und müssen daher *
 | --------------- | ------- | ---------------------------------------------------- |
 | `--port`        | 8088    | Port, auf dem die Seite des Managers bereitgestellt wird |
 | `--device-port` | 80      | Port, auf dem Geräte ihre API bereitstellen. Der Linux-Simulator verwendet 8780; deshalb gibt es diese Option. |
+| `--host`        | 127.0.0.1 | Adresse, auf der der Manager lauscht. `0.0.0.0` bedient das ganze Netzwerk; der Manager hat keine Anmeldung, deshalb nur in einem vertrauenswürdigen LAN verwenden |
+| `--read-only`   | aus     | Kein Gerät verändern: Konfiguration speichern, Firmware-Updates, Uploads, Neustarts, Gongs, Kommentare und Löschen antworten mit 403. Scan, Aktualisieren, Einstellungen und das Flottenprotokoll funktionieren weiterhin. |
 
 ## Was der Manager erfasst und wo er es speichert
 

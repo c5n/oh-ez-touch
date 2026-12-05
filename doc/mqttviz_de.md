@@ -15,6 +15,8 @@ Jedes Panel, das unter `<base topic>/<hostname>/` gefunden wird, wird zu einem K
 | `--user`        | Profil | Benutzername für den Broker, falls vorhanden       |
 | `--password`    | Profil | Passwort für den Broker, falls vorhanden            |
 | `--base`        | Profil | Zu überwachendes Basisthema (Standard: `oheztouch`) |
+| `--host`        | 0.0.0.0 | Adresse, auf der der Visualizer lauscht            |
+| `--read-only`   | aus     | Nie veröffentlichen: Die Seite beobachtet, lehnt es aber ab, Relais, LEDs, Töne oder Panel-Einstellungen zu schalten (HTTP 403) |
 | `--no-mqtt`     | aus     | Ohne Verbindung zum Broker starten                 |
 
 Befehlszeilenargumente werden in die Einstellungen des Profils geschrieben, mit dem das Tool verbunden ist. Was einmal eingegeben wurde, wird daher beim nächsten Start wiederverwendet.
