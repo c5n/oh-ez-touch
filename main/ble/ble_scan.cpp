@@ -109,6 +109,14 @@ static const char *TAG = "ble_scan";
  * characters. */
 #define BLE_VALUE_MAX 100
 
+/* "espresense/devices/" + "iBeacon:" + a 36-character UUID, two 5-digit
+ * numbers and their dashes + "/" + a 31-character host name, with room. */
+#define ESPRESENSE_TOPIC_MAX 128
+
+/* The report: id and mac as above, a printable name of up to the parser's
+ * size escaped (at most doubled), and four numbers. */
+#define ESPRESENSE_JSON_MAX 256
+
 struct entry_s
 {
     bool     used;
@@ -181,6 +189,11 @@ static struct ble_presence_s presence;
 static bool                  near_heard = false;
 static bool                  near_on_broker = true; /* unknown at boot: clear once */
 #endif
+
+/* Whether this session's broker has the ESPresense status topic. Sent at the
+ * first window close with the setting on, so that turning the setting on at
+ * runtime announces the node without a reconnect. */
+static bool     espresense_status_sent = false;
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -532,6 +545,44 @@ static void publish_readings(struct entry_s *e)
     }
 }
 
+/* The ESPresense format, next to the panel's own topics and not instead of
+ * them. Beacons only, and not retained: ESPresense reports are a stream of
+ * readings, and a solver that keys a device to a room by its newest report
+ * must not be handed a retained one from an hour ago. The node is the panel's
+ * host name, which the companion takes as the node id to look up on its floor
+ * plan. */
+static void publish_espresense(const struct entry_s *e, const config_item_t &item)
+{
+    char id[BLE_BEACON_ID_SIZE + 16];
+    char name[BLE_BEACON_NAME_SIZE];
+    char topic[ESPRESENSE_TOPIC_MAX];
+    char json[ESPRESENSE_JSON_MAX];
+
+    if (e->have_rssi == false || ble_beacon_espresense_id(&e->beacon, id, sizeof(id)) == false)
+        return;
+
+    /* The name goes into a dashboard, as everywhere else in this file. */
+    printable(e->beacon.name, name, sizeof(name));
+
+    if (ble_beacon_espresense_json(&e->beacon, id, e->key, name, e->rssi, json, sizeof(json)) < 0)
+        return;
+
+    snprintf(topic, sizeof(topic), "espresense/devices/%s/%s", id, item.general.hostname);
+    ohez_mqtt_publish_topic(topic, json, false);
+}
+
+/* What an ESPresense-companion takes as "this node is up". Retained, as
+ * ESPresense nodes do it. There is no last will to take it back -- the panel's
+ * one will is its own status topic -- so a panel switched off stays "online"
+ * here; the companion then times its devices out instead (see doc/ble.md). */
+static void publish_espresense_status(const config_item_t &item)
+{
+    char topic[ESPRESENSE_TOPIC_MAX];
+
+    snprintf(topic, sizeof(topic), "espresense/rooms/%s/status", item.general.hostname);
+    ohez_mqtt_publish_topic(topic, "online", true);
+}
+
 /* End of a window: collapse the readings, publish, and forget what has gone. */
 static void window_close(const config_item_t &item)
 {
@@ -593,6 +644,15 @@ static void window_close(const config_item_t &item)
 
         if (e->have_rssi == true)
             publish_readings(e);
+
+        if (item.ble.espresense == true)
+            publish_espresense(e, item);
+    }
+
+    if (item.ble.espresense == true && espresense_status_sent == false)
+    {
+        publish_espresense_status(item);
+        espresense_status_sent = ohez_mqtt_connected();
     }
 
     snprintf(value, sizeof(value), "%u", tracked);
@@ -677,11 +737,15 @@ void ble_scan_loop(Config &config)
     bool connected = ohez_mqtt_connected();
 
     if (connected == true && was_connected == false)
+    {
         for (size_t i = 0; i < BLE_SCAN_MAX; i++)
         {
             entries[i].identity_published = false;
             entries[i].distance_on_broker = true;
         }
+
+        espresense_status_sent = false;
+    }
 
     was_connected = connected;
 

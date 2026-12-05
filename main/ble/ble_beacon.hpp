@@ -180,4 +180,42 @@ const char *ble_beacon_kind_name(enum ble_beacon_kind_e kind);
  */
 float ble_beacon_distance(int8_t rssi, int8_t power_at_1m);
 
+/**
+ * The same model with a path loss exponent of the caller's choice.
+ *
+ * ESPresense calls the exponent "absorption" and defaults it to 2.7, which is
+ * what the ESPresense output uses: a solver that trilaterates from several
+ * receivers is fed a distance meant for indoors, not the free-space one the
+ * panel's own `distance` topic keeps for compatibility.
+ */
+float ble_beacon_distance_exp(int8_t rssi, int8_t power_at_1m, float exponent);
+
+/**
+ * The identity an ESPresense solver keys this beacon by, or false when it has
+ * none worth tracking.
+ *
+ * `iBeacon:<uuid>-<major>-<minor>` and `eddy:<namespace>-<instance>`, the
+ * spellings the ESPresense firmware uses, so that an ESPresense-companion sees
+ * the same device under the same id from a panel and from an ESPresense node.
+ * An Eddystone-URL is not an identity (a hundred tags can carry one URL), and
+ * a plain device has only its address, which most of them rotate: neither gets
+ * an id, and so neither is published in the ESPresense format.
+ */
+bool ble_beacon_espresense_id(const struct ble_beacon_s *b, char *out, size_t size);
+
+/**
+ * One ESPresense device report as JSON, the payload of
+ * `espresense/devices/<id>/<node>`.
+ *
+ * `{"id","mac","name"?,"rssi@1m","rssi","raw","distance"}`: the keys the
+ * ESPresense-companion reads (distance, rssi, rssi@1m) and the ones that tell a
+ * person reading the broker what they are looking at. `raw` and `distance` are
+ * the same number -- the panel does not filter the distance, it averages the
+ * RSSI over the window. `name` is the caller's display copy of the name (NULL
+ * or "" for none); it is escaped for JSON. Returns the length written, or -1
+ * when it does not fit or the beacon has no reference power.
+ */
+int ble_beacon_espresense_json(const struct ble_beacon_s *b, const char *id, const char *mac,
+                               const char *name, int8_t rssi, char *out, size_t size);
+
 #endif // BLE_BEACON_HPP

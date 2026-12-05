@@ -276,6 +276,9 @@ const struct config_field_s config_fields[] = {
          -90, -100, 0),
     SINT("ble_expire", "Forget after", "s", ble.expire, "ble", "expire", 120, 10, 86400),
     CHK("ble_all", "Publish non-beacon devices", ble.publish_all, "ble", "publish_all", 0, 0),
+    /* Beacons only: a plain device has no identity a solver could key it by.
+     * No SETTINGS_F_RESTART: ble_scan.cpp reads it at the end of each window. */
+    CHK("ble_espresense", "Publish ESPresense topics", ble.espresense, "ble", "espresense", 0, 0),
 #if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
     /* The presence sensor: `ble/near` and its binary_sensor in Home
      * Assistant. All three live: ble_scan.cpp reads them at the end of each

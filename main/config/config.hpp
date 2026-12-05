@@ -188,6 +188,11 @@ public:
              * default: a room's worth of phones and watches is a great many
              * topics nobody asked for. */
             bool publish_all;
+            /* Also publish each beacon in the format of the ESPresense
+             * project (espresense/devices/<id>/<hostname>), so that a solver
+             * such as ESPresense-companion can place it on a floor plan from
+             * several panels. Off by default; read at the end of every window. */
+            bool espresense;
 #if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
             /* The beacons whose nearness makes `ble/near` ON: addresses or
              * identities, separated by commas or blanks (ble/ble_presence.h).

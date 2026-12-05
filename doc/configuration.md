@@ -545,6 +545,7 @@ binding.
 | Ignore weaker than | -90 | Advertisements below this RSSI are dropped. |
 | Forget after | 120 | Seconds of silence before a beacon is dropped and its topics cleared. |
 | Publish non-beacon devices | off | Publish plain BLE devices too, not only recognized beacons. |
+| Publish ESPresense topics | off | Also publish each iBeacon and Eddystone-UID in the format of the ESPresense project, for a solver such as ESPresense-companion. See [ESPresense output](ble.md#espresense-output). Read at the end of each window. |
 | Presence beacons (address or id) | empty | Home Assistant build only. The beacons whose nearness makes `ble/near` `ON`. See [Known BLE beacons](notify-presence.md#known-ble-beacons). |
 | Near at or above | -70 | Home Assistant build only. dBm: a beacon is near at or above this mean RSSI. |
 | Wake display when one comes near | off | Home Assistant build only. Wake the display when a listed beacon comes near. |

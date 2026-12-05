@@ -362,6 +362,7 @@ Ein Messwert wird an den Broker und sonst nirgendwo gesendet. Siehe [Veröffentl
 | Schwächere Signale ignorieren als | -90 | Ankündigungen unterhalb dieses RSSI-Werts werden verworfen. |
 | Vergessen nach | 120 | Sekunden ohne Signal, bevor ein Beacon entfernt und seine Topics gelöscht werden. |
 | Nicht-Beacon-Geräte veröffentlichen | off | Auch gewöhnliche BLE-Geräte veröffentlichen, nicht nur erkannte Beacons. |
+| ESPresense-Topics veröffentlichen | off | Jedes iBeacon und Eddystone-UID zusätzlich im Format des ESPresense-Projekts veröffentlichen, für einen Solver wie ESPresense-companion. Siehe [ESPresense-Ausgabe](ble_de.md#espresense-ausgabe). Wird am Ende jedes Fensters gelesen. |
 | Presence beacons (address or id) | leer | Nur Home-Assistant-Build. Die Beacons, deren Nähe `ble/near` auf `ON` setzt. Siehe [Bekannte BLE-Beacons](notify-presence_de.md#bekannte-ble-beacons). |
 | Near at or above | -70 | Nur Home-Assistant-Build. dBm: Ein Beacon ist ab diesem mittleren RSSI nah. |
 | Wake display when one comes near | off | Nur Home-Assistant-Build. Die Anzeige wecken, wenn ein eingetragener Beacon in die Nähe kommt. |

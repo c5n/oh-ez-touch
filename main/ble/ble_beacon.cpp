@@ -369,5 +369,113 @@ float ble_beacon_distance(int8_t rssi, int8_t power_at_1m)
 
     /* d = 10 ^ ((P1 - RSSI) / (10 n)), n = 2. At RSSI == P1 this is exactly
      * one metre, which is the definition of the reference power. */
-    return powf(10.0f, (float)((int)power_at_1m - (int)rssi) / 20.0f);
+    return ble_beacon_distance_exp(rssi, power_at_1m, 2.0f);
+}
+
+float ble_beacon_distance_exp(int8_t rssi, int8_t power_at_1m, float exponent)
+{
+    if (power_at_1m == BLE_BEACON_POWER_UNKNOWN || rssi == 127 || exponent <= 0.0f)
+        return -1.0f;
+
+    return powf(10.0f, (float)((int)power_at_1m - (int)rssi) / (10.0f * exponent));
+}
+
+bool ble_beacon_espresense_id(const struct ble_beacon_s *b, char *out, size_t size)
+{
+    const char *prefix = NULL;
+
+    if (b->kind == BLE_BEACON_IBEACON)
+        prefix = "iBeacon:";
+    else if (b->kind == BLE_BEACON_EDDYSTONE_UID)
+        prefix = "eddy:";
+
+    if (prefix == NULL || b->id[0] == '\0' || size == 0)
+        return false;
+
+    int n = snprintf(out, size, "%s%s", prefix, b->id);
+
+    return n > 0 && (size_t)n < size;
+}
+
+/* Append `src` to `out` as the inside of a JSON string. Only what JSON demands
+ * is escaped: the quote, the backslash and the control characters, which the
+ * name cannot contain anyway once ble_scan has made it printable -- but this
+ * function does not know that, and should not have to. */
+static bool json_append_escaped(char *out, size_t size, size_t *used, const char *src)
+{
+    for (; *src != '\0'; src++)
+    {
+        unsigned char c = (unsigned char)*src;
+        char          esc[7];
+        size_t        len;
+
+        if (c == '"' || c == '\\')
+        {
+            esc[0] = '\\';
+            esc[1] = (char)c;
+            len = 2;
+        }
+        else if (c < 0x20)
+        {
+            snprintf(esc, sizeof(esc), "\\u%04x", c);
+            len = 6;
+        }
+        else
+        {
+            esc[0] = (char)c;
+            len = 1;
+        }
+
+        if (*used + len >= size)
+            return false;
+
+        memcpy(out + *used, esc, len);
+        *used += len;
+    }
+
+    out[*used] = '\0';
+
+    return true;
+}
+
+int ble_beacon_espresense_json(const struct ble_beacon_s *b, const char *id, const char *mac,
+                               const char *name, int8_t rssi, char *out, size_t size)
+{
+    /* ESPresense's default absorption; see ble_beacon_distance_exp(). */
+    float distance = ble_beacon_distance_exp(rssi, b->ref_power, 2.7f);
+
+    if (distance < 0.0f || size == 0)
+        return -1;
+
+    size_t used = 0;
+    int    n = snprintf(out, size, "{\"id\":\"%s\",\"mac\":\"%s\"", id, mac);
+
+    if (n < 0 || (size_t)n >= size)
+        return -1;
+
+    used = (size_t)n;
+
+    if (name != NULL && name[0] != '\0')
+    {
+        n = snprintf(out + used, size - used, ",\"name\":\"");
+        if (n < 0 || used + (size_t)n >= size)
+            return -1;
+        used += (size_t)n;
+
+        if (json_append_escaped(out, size, &used, name) == false || used + 1 >= size)
+            return -1;
+
+        out[used++] = '"';
+        out[used] = '\0';
+    }
+
+    /* Two decimals for the distance, as ESPresense sends them. */
+    n = snprintf(out + used, size - used,
+                 ",\"rssi@1m\":%d,\"rssi\":%d,\"raw\":%.2f,\"distance\":%.2f}",
+                 (int)b->ref_power, (int)rssi, distance, distance);
+
+    if (n < 0 || used + (size_t)n >= size)
+        return -1;
+
+    return (int)(used + (size_t)n);
 }
