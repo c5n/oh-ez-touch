@@ -35,6 +35,12 @@ import updater
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
 STATE_FILE = os.path.join(DATA_DIR, "devmgr.json")
+
+# --read-only: the POSTs that stay allowed are those that only read from
+# the devices (GET /api/status) or change this manager's own settings.
+READ_ONLY = False
+READ_ONLY_POST = re.compile(
+    r"^/api/(settings|scan|refresh|log/clear|device/[^/]+/refresh)$")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 WEB_DIR = os.path.join(HERE, "web")
 
@@ -491,6 +497,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?", 1)[0]
 
+        if READ_ONLY and not READ_ONLY_POST.match(path):
+            STATE.log("warn", "system", "read-only: refused POST %s" % path)
+            return self.send_error_json("this manager runs read-only", 403)
+
         if path == "/api/settings":
             return self.handle_settings()
         if path == "/api/scan":
@@ -920,10 +930,19 @@ def main():
     parser.add_argument("--device-port", type=int, default=80,
                         help="port devices serve their web interface on "
                              "(default 80; the simulator uses 8780)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="address to listen on (default 127.0.0.1; "
+                             "0.0.0.0 serves the whole network)")
+    parser.add_argument("--read-only", action="store_true",
+                        help="never change a device: refuse config saves, "
+                             "firmware updates and uploads, restarts, "
+                             "chimes and deletes. Scan, refresh, the "
+                             "settings and the fleet log keep working.")
     args = parser.parse_args()
 
-    global DEVICE_PORT, RECORDER
+    global DEVICE_PORT, RECORDER, READ_ONLY
     DEVICE_PORT = args.device_port
+    READ_ONLY = args.read_only
 
     stop_event = threading.Event()
 
@@ -936,7 +955,7 @@ def main():
                                         daemon=True)
     scheduler_thread.start()
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
 
     STATE.log("info", "system", "devmgr listening on http://localhost:%d"
               % args.port)

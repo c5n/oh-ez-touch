@@ -16,6 +16,8 @@ tools/batchupdate.py always did it.
 | --------------- | ------- | ---------------------------------------------------- |
 | `--port`        | 8088    | Where the manager's page is served                   |
 | `--device-port` | 80      | Where devices serve their API. The Linux simulator uses 8780, which is why this option exists. |
+| `--host`        | 127.0.0.1 | Address to listen on. `0.0.0.0` serves the whole network; the manager has no login, so only do that on a trusted LAN |
+| `--read-only`   | off     | Never change a device: config saves, firmware updates, uploads, restarts, chimes, comments and deletes answer 403. Scan, refresh, settings and the fleet log still work. |
 
 ## What it knows, and where it keeps it
 

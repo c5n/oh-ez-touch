@@ -51,6 +51,7 @@ LEVELS = ("debug", "info", "warn", "error")
 PUBLISHABLE = re.compile(r"^(?:relay/[^/]+|led/[^/]+|sound|config/[^/]+)"
                          r"/set$")
 PAYLOAD_MAX = 200
+READ_ONLY = False       # --read-only: handle_publish() refuses everything
 SECRET_MASK = "***"
 
 # One topic per BLE advertiser, keyed by its hardware address: lowercase
@@ -1823,6 +1824,10 @@ class Handler(BaseHTTPRequestHandler):
                         "settings": masked_settings()})
 
     def handle_publish(self):
+        if READ_ONLY:
+            STATE.log("warn", "publish", "read-only: publish refused")
+            return self.send_error_json("this visualizer runs read-only", 403)
+
         body = self.read_json_body()
 
         if not isinstance(body, dict):
@@ -1877,8 +1882,8 @@ class Handler(BaseHTTPRequestHandler):
 
 # ----------------------------------------------------------------- shutdown
 
-def run_server(port):
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+def run_server(port, host="0.0.0.0"):
+    server = ThreadingHTTPServer((host, port), Handler)
 
     stopping = threading.Event()
 
@@ -1931,11 +1936,19 @@ def main():
     parser.add_argument("--user", help="the broker username, if any")
     parser.add_argument("--password", help="the broker password, if any")
     parser.add_argument("--base", help="the base topic (default oheztouch)")
+    parser.add_argument("--host", default="0.0.0.0",
+                        help="address to listen on (default 0.0.0.0)")
+    parser.add_argument("--read-only", action="store_true",
+                        help="never publish to the broker: the page can "
+                             "watch, but not switch relays, LEDs, sounds "
+                             "or panel settings")
     parser.add_argument("--no-mqtt", action="store_true",
                         help="start without connecting to the broker")
     args = parser.parse_args()
 
-    global STATE, DATA_DIR, STATE_FILE, LAYOUT_FILE, HOUSE_FILE
+    global STATE, DATA_DIR, STATE_FILE, LAYOUT_FILE, HOUSE_FILE, READ_ONLY
+
+    READ_ONLY = args.read_only
 
     if args.data_dir:
         DATA_DIR = args.data_dir
@@ -1976,7 +1989,7 @@ def main():
     if STATE.settings.get("mqtt_enabled"):
         BROKER.restart()
 
-    run_server(args.port)
+    run_server(args.port, args.host)
 
 
 if __name__ == "__main__":
