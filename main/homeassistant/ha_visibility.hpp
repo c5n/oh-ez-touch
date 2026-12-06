@@ -196,6 +196,10 @@ bool ha_vis_is_entity_id(const char *id);
 /** Whether `query` (a CSS media query list) matches a screen of w x h. */
 bool ha_vis_media_matches(const char *query, uint16_t w, uint16_t h);
 
+/** Whether a card (as ha_card_filter() keeps it) has any condition, also in
+ * the cards inside it. */
+bool ha_vis_card_has_conditions(JsonVariantConst card);
+
 /** Whether a view (as ha_view_filter() keeps it) has any condition. */
 bool ha_vis_view_has_conditions(JsonVariantConst view);
 

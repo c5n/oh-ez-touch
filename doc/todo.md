@@ -73,9 +73,17 @@
 - [ ] homeassistant: Run it on an ArduiTouch 2.8", a Lanbon L8 and a Cheap
       Yellow Display, then let `tools/build_release.py` build their `_ha`
       targets by default.
-- [ ] homeassistant: Read only the cards a page shows. The pool holds a
-      whole view, so a view of more than about 45 `tile` cards fails on the
-      ArduiTouch although the page shows six tiles.
+- [x] homeassistant: Read a view one card at a time. The pool held a whole
+      view, so a view of more than about 45 `tile` cards failed on the
+      ArduiTouch although the page shows six tiles; now it holds one card,
+      and a view can have any number of cards. See
+      [Limits](homeassistant.md#limits).
+- [x] homeassistant: Measure reading a view one card at a time on a panel.
+      ArduiTouch 2.4": views of 45, 200 and 1000 `tile` cards load with a
+      pool peak of 1456 of 7601 bytes, where the firmware before failed at
+      45; stack low water at least 1692 of 6144 bytes, 100 to 180 bytes
+      less than before. See
+      [Resources on the panel](homeassistant.md#resources-on-the-panel).
 - [x] homeassistant: Show a camera's picture, and a doorbell, as the openHAB
       build does with an Image item. See
       [Pictures](homeassistant.md#pictures-cameras-and-image-entities) and

@@ -938,6 +938,11 @@ static bool card_has_conditions(JsonVariantConst card, int depth)
     return false;
 }
 
+bool ha_vis_card_has_conditions(JsonVariantConst card)
+{
+    return card_has_conditions(card, 0);
+}
+
 bool ha_vis_view_has_conditions(JsonVariantConst view)
 {
     for (JsonVariantConst card : view["cards"].as<JsonArrayConst>())

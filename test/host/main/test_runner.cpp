@@ -36,6 +36,7 @@ extern "C" void app_main(void)
     test_ha_discovery_run();
     test_ha_model_run();
     test_ha_notify_run();
+    test_ha_view_stream_run();
     test_ha_visibility_run();
     test_work_buf_run();
     test_icon_night_run();

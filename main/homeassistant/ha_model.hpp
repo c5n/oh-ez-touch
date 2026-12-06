@@ -114,6 +114,13 @@ struct ha_vis_s;
  */
 void ha_view_filter(JsonDocument &filter);
 
+/**
+ * The filter for one card of a view's or a section's `cards`: what
+ * ha_view_add_card() reads, two levels of nested cards deep. Built once into
+ * `filter`.
+ */
+void ha_card_filter(JsonDocument &filter);
+
 /** The filter for a view the page does not show: its title and path. */
 void ha_view_summary_filter(JsonDocument &filter);
 
@@ -128,6 +135,10 @@ bool ha_view_matches(const char *want, size_t index, const char *path);
 
 /** A view's title, path and subview flag, for the root page's link tiles. */
 void ha_view_summary(JsonVariantConst view, size_t index, struct ha_view_s *out);
+
+/** The same from the view's values; `title` and `path` may be NULL. */
+void ha_view_summary_of(const char *title, const char *path, bool subview, size_t index,
+                        struct ha_view_s *out);
 
 /**
  * Fill `page` with the tiles of `view`.
@@ -144,6 +155,70 @@ void ha_view_summary(JsonVariantConst view, size_t index, struct ha_view_s *out)
 void ha_view_build(JsonVariantConst view, bool root, const char *clock_frame,
                    const struct ha_view_s *views, size_t view_count,
                    struct ha_page_s *page, struct ha_vis_s *vis = NULL);
+
+/* A view being built card by card, for a reader that has the view's cards
+ * one at a time and never the whole view (ha_view_stream.hpp).
+ * ha_view_build() is these calls over a view that is in memory:
+ *
+ *     ha_view_begin()
+ *     ha_view_add_card()                  for each of the view's `cards`
+ *     for each of the view's `sections`:
+ *         ha_view_section_begin()
+ *         ha_view_section_visibility()    before or after its cards
+ *         ha_view_add_card()              for each of the section's `cards`
+ *         ha_view_section_end()
+ *     ha_view_end()
+ *
+ * `vis` may be set between the calls, when the reader meets the view's first
+ * condition and allocates the table then. */
+struct ha_view_builder_s
+{
+    struct ha_page_s *page;
+    bool              root;
+    const char       *clock_frame;
+    struct ha_vis_s  *vis;
+
+    /* The section being read. */
+    bool    in_section;
+    bool    section_out;    /* left out: its cards give no tiles */
+    bool    section_cards;  /* a card of it has been added */
+    uint8_t section_cond;
+    /* What the page and the condition table had when the section began: a
+     * section whose `visibility` comes after its `cards` and does not hold
+     * is taken back to this. */
+    uint8_t section_tile0;
+    uint8_t section_clock0;
+    uint8_t section_card0;
+    bool    section_cut0;
+};
+
+/** Start `page` as a view: no tiles but, below the root, the way back.
+ * The parameters are those of ha_view_build(). */
+void ha_view_begin(struct ha_view_builder_s *b, struct ha_page_s *page, bool root,
+                   const char *clock_frame, const struct ha_view_s *views, size_t view_count,
+                   struct ha_vis_s *vis = NULL);
+
+/** One element of the view's `cards`, or of the `cards` of the section
+ * between ha_view_section_begin() and ha_view_section_end(). */
+void ha_view_add_card(struct ha_view_builder_s *b, JsonVariantConst card);
+
+void ha_view_section_begin(struct ha_view_builder_s *b);
+
+/**
+ * The section's `visibility` list; null for none.
+ *
+ * Before the section's cards, they are built under it. After them, a section
+ * that does not hold is taken back -- its tiles, clock items and followed
+ * cards -- and a section that holds or is not known yet has each of its
+ * tiles follow the condition.
+ */
+void ha_view_section_visibility(struct ha_view_builder_s *b, JsonVariantConst list);
+
+void ha_view_section_end(struct ha_view_builder_s *b);
+
+/** The view's title, and on the root page the link tiles for `views`. */
+void ha_view_end(struct ha_view_builder_s *b, const char *title, const struct ha_view_s *views,
+                 size_t view_count);
 
 /**
  * Remove the tiles whose condition does not hold with the states `vis` has

@@ -335,12 +335,15 @@ das Platzhalter-Icon.
   Aktion in einer `tile`-Karte in zwei Stacks in einer Section. Das Panel
   schreibt `dashboard view N: K values deeper than 10 levels left out` ins
   Log und zeigt den Rest der Ansicht.
-- Eine Ansicht muss in den JSON-Pool des Panels passen. Das Panel liest alle
-  Karten der Ansicht, auch die nach der sechsten Kachel. Auf dem ArduiTouch
-  wird eine Ansicht mit 45 `tile`-Karten geladen, eine mit 50 nicht: Das Panel
-  zeigt die Meldung für eine fehlgeschlagene Seite und schreibt
-  `dashboard view 0: NoMemory` ins Log. Geben Sie dem Panel Ansichten mit
-  wenigen Karten.
+- Eine Ansicht darf beliebig viele Karten haben: Das Panel liest eine
+  Ansicht Karte für Karte. Eine einzelne Karte der Ansicht muss mit den
+  Karten in ihr in den JSON-Pool des Panels passen. Eine Karte, die nicht
+  passt, lässt die Seite scheitern: Das Panel zeigt die Meldung für eine
+  fehlgeschlagene Seite und schreibt `a card does not fit the pool` und
+  `dashboard view 0: NoMemory` ins Log. Das betrifft einen Stack oder ein
+  Grid mit vielen Karten oder eine `entities`-Karte mit sehr vielen Zeilen;
+  auf dem ArduiTouch fasste der Pool eine ganze Ansicht mit 45
+  `tile`-Karten. Teilen Sie eine solche Karte auf.
 - Die Meldung für eine fehlgeschlagene Seite lautet weiterhin
   „SITEMAP ACCESS FAILED“, wie in einem openHAB-Build.
 
@@ -357,7 +360,8 @@ I (15286) connector: page "ha:ohez-panel": 6 tiles, stack low water 2220, pool p
 - **pool peak**: das Maximum, das der JSON-Pool während des Seitenaufbaus
   belegt hat, und die Größe des Pools. Der Pool ist der Teil des
   12-KB-Arbeitspuffers, den die Seite frei lässt. Er nimmt jeweils eine
-  Ansicht auf; die größte Ansicht bestimmt also den Wert.
+  Karte der Ansicht auf und danach die Zustände der Entitäten der Seite; der
+  größte dieser Teile bestimmt also den Wert.
 
 Gemessen auf einem ArduiTouch 2.4" (Commit 8bb8b2f, Home Assistant 2026.11.1
 mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
@@ -430,6 +434,31 @@ Zustände wurden sechsmal in Home Assistant geändert; Heap aus
 | Freier Heap im Leerlauf, Dashboard ohne Bedingungen | 36,5 KB, größter Block 34,8 KB |
 | Freier Heap im Leerlauf, `ohez-cond` (Bedingungstabelle belegt) | 35,4 bis 36,0 KB, größter Block 32,8 KB |
 | Freier Heap während des Neuladens (niedrigster Wert) | 27,2 KB, größter Block 24,6 KB |
+
+Lesen einer Ansicht Karte für Karte, gemessen auf einem ArduiTouch 2.4"
+(diese Änderung auf 8952d47, verglichen mit der Firmware davor auf
+demselben Panel; MQTT und Discovery an, BLE-Scan aktiv, jeder Wert aus
+einem Seitenaufbau nach einem Neustart). Die Ansichten mit 7 bis 1000
+`tile`-Karten kommen von einem Ersatz für die WebSocket-API von Home
+Assistant, die Dashboards des Prüfstands von Home Assistant 2026.11.1:
+
+| Messung | Vorher | Jetzt |
+| --- | --- | --- |
+| Ansicht mit 7 `tile`-Karten: Pool peak | 1828 Byte von 7601 | 1456 |
+| Ansicht mit 45 / 200 `tile`-Karten | NoMemory (pool 7576 of 7601) | lädt, Pool peak 1456 |
+| Ansicht mit 1000 `tile`-Karten, `lovelace/config` 135 KB | nicht gelaufen | lädt, 3 s länger als 200 Karten, Pool peak 1456 |
+| Dashboard mit 5 Ansichten, vier davon mit 200 Karten | nicht gelaufen | lädt |
+| Abschnitt mit 112 Karten, dessen `visibility` nach seinen `cards` steht | nicht gelaufen | lädt, Pool peak 1508 |
+| Eine `entities`-Karte mit 300 Zeilen | nicht gelaufen | NoMemory: `a card does not fit the pool (7572 of 7601)` |
+| Stack low water, 7 `tile`-Karten | 2220 Byte frei von 6144 | 2124 |
+| Stack low water, `ohez-panel` | 2108 | 1996 bis 2012 |
+| Stack low water, `ohez-cond` | 2076 | 1900 |
+| Stack low water, `ohez-deep` (eine Karte 11 Ebenen tief) | 1836 | 1692 |
+| Pool peak, `ohez-cond` | 3316 Byte von 7601 | 1820 |
+
+Das Lesen Karte für Karte kostet 100 bis 180 Byte Stack. Der Pool peak
+einer Ansicht hängt nicht mehr von der Zahl ihrer Karten ab; übrig
+bleiben die größte Karte und die Zustände der Entitäten der Seite.
 
 Die anderen Boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) haben den
 Home-Assistant-Build noch nicht auf einem Panel ausgeführt.

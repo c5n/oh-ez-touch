@@ -9,9 +9,11 @@
  * - A page is a view of a Lovelace dashboard. lovelace/config sends the whole
  *   dashboard in one message, which can be larger than any buffer the panel
  *   has, so it is parsed while it arrives: the views array is walked one
- *   element at a time, the wanted view is deserialized through a filter
- *   (ha_view_filter()), and of every other view only the title and path are
- *   kept, for the root page's link tiles. ha_view_build() makes the tiles.
+ *   element at a time, and the wanted view one card at a time
+ *   (ha_view_stream.hpp). Each card is deserialized through a filter
+ *   (ha_card_filter()) and becomes its tiles (ha_view_add_card()) before the
+ *   next one is read. Of every other view only the title and path are kept,
+ *   for the root page's link tiles.
  * - The states of the page's entities come from subscribe_entities. Its first
  *   message gives every entity's state and attributes, which decide the tile
  *   types (ha_tile_apply_state()); then the page goes to the UI. The later
@@ -51,6 +53,7 @@
 #include "ha_http.h"
 #include "ha_json.hpp"
 #include "ha_model.hpp"
+#include "ha_view_stream.hpp"
 #include "ha_visibility.hpp"
 #include "ha_ws.h"
 #include "icons/icon_set.hpp"
@@ -1015,6 +1018,82 @@ static void vis_create(void)
     vis_setup();
 }
 
+/* What ha_view_read() hands the parts of one view to: the page builder, for
+ * a view that is or may be the wanted one. */
+struct ViewSink
+{
+    enum match_e
+    {
+        NO,    /* another view: only its title and path are read */
+        YES,
+        MAYBE, /* wanted by its path, which the view has not given yet */
+    };
+
+    void       *pool_mem;
+    size_t      pool_size;
+    const char *want;
+    match_e     match;
+    bool        too_large;
+    bool        vis_tried;
+
+    struct ha_view_builder_s b;
+
+    ArduinoJson::Allocator *pool()
+    {
+        arena.begin(pool_mem, pool_size);
+        return &arena;
+    }
+
+    bool build() { return match != NO; }
+
+    void path(const char *p)
+    {
+        if (match == MAYBE)
+            match = (strcmp(p, want) == 0) ? YES : NO;
+    }
+
+    /* The condition table, when the view's first condition is met. */
+    void need_vis()
+    {
+        if (b.vis != NULL || vis_tried)
+            return;
+
+        vis_tried = true;
+
+        if (vis == NULL)
+            vis_create();
+
+        b.vis = vis;
+    }
+
+    void card(JsonVariantConst c)
+    {
+        if (ha_vis_card_has_conditions(c))
+            need_vis();
+
+        ha_view_add_card(&b, c);
+    }
+
+    void section_begin() { ha_view_section_begin(&b); }
+
+    void section_visibility(JsonVariantConst list)
+    {
+        if (list.isNull() == false)
+            need_vis();
+
+        ha_view_section_visibility(&b, list);
+    }
+
+    void section_end() { ha_view_section_end(&b); }
+
+    void no_memory()
+    {
+        too_large = true;
+        ESP_LOGW(TAG, "a card does not fit the pool (%u of %u)", (unsigned)arena.peak(),
+                 (unsigned)pool_size);
+    }
+};
+
 /* Walk lovelace/config's views and build the wanted one into `page`. The
  * body of the result is read through `reader`. */
 static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *pool,
@@ -1030,19 +1109,15 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
     strlcpy(clock_frame, config_copy.clock_frame, sizeof(clock_frame));
     xSemaphoreGive(config_lock);
 
-    /* The wanted view is built while its document exists. The root page's
-     * links to the views after it are added when the walk has seen them. */
     if (ha_json_find_key(reader, "views") == false || reader.next_token() != '[')
     {
         ESP_LOGW(TAG, "the dashboard answer has no views");
         return false;
     }
 
-    JsonDocument full_filter;
-    JsonDocument summary_filter;
+    JsonDocument card_filter;
 
-    ha_view_filter(full_filter);
-    ha_view_summary_filter(summary_filter);
+    ha_card_filter(card_filter);
 
     int c = reader.next_token();
 
@@ -1051,22 +1126,36 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
 
     for (size_t index = 0; c != ']'; index++)
     {
-        arena.begin(pool, pool_size);
+        struct ViewSink       sink = {};
+        struct ha_view_head_s head;
+        size_t                cut = 0;
 
-        JsonDocument doc(&arena);
-        bool         wanted = (found == false);
+        sink.pool_mem = pool;
+        sink.pool_size = pool_size;
+        sink.want = want_view;
 
-        /* Which view is wanted is known only from its path, which is inside
-         * it: every view is read with the full filter until the wanted one
-         * has been found, and with the small one after it. */
-        size_t               cut = 0;
-        DeserializationError err =
-            ha_json_parse(doc, reader, wanted ? full_filter : summary_filter, &cut);
+        /* The wanted view is known by its number, or by its path. The path
+         * is inside the view and can come after its cards: until it has
+         * come, the view is built as if it were the wanted one. The next
+         * view that is built starts the page again. */
+        if (found)
+            sink.match = ViewSink::NO;
+        else if (want_view[0] == '\0' || want_view[0] == '#')
+            sink.match = ha_view_matches(want_view, index, NULL) ? ViewSink::YES : ViewSink::NO;
+        else
+            sink.match = ViewSink::MAYBE;
 
-        if (err)
+        if (sink.match != ViewSink::NO)
         {
-            ESP_LOGW(TAG, "dashboard view %u: %s (pool %u of %u)", (unsigned)index, err.c_str(),
-                     (unsigned)arena.peak(), (unsigned)pool_size);
+            if (vis != NULL)
+                ha_vis_page_begin(vis);
+
+            ha_view_begin(&sink.b, page, index == 0, clock_frame, views, view_count, vis);
+        }
+
+        if (ha_view_read(reader, sink, card_filter, &head, &cut) == false)
+        {
+            ESP_LOGW(TAG, "dashboard view %u: not read to its end", (unsigned)index);
             return false;
         }
 
@@ -1075,22 +1164,24 @@ static bool read_dashboard(struct ha_page_s *page, const char *want_view, void *
                      (unsigned)index, (unsigned)cut, (unsigned)HA_JSON_DEPTH);
 
         if (view_count < HA_VIEW_MAX)
-            ha_view_summary(doc.as<JsonVariantConst>(), index, &views[view_count++]);
+            ha_view_summary_of(head.title, head.has_path ? head.path : NULL, head.subview, index,
+                               &views[view_count++]);
 
-        if (wanted && ha_view_matches(want_view, index, doc["path"].as<const char *>()))
+        if (sink.match == ViewSink::YES)
         {
+            /* A card that is larger than the pool fails the page, as a view
+             * that was larger did: a page without it would look complete. */
+            if (sink.too_large)
+            {
+                ESP_LOGW(TAG, "dashboard view %u: NoMemory", (unsigned)index);
+                return false;
+            }
+
             found = true;
             root = (index == 0);
-            /* Built now, while the document exists; the link tiles that need
-             * the later views are added below. */
-            if (vis == NULL && ha_vis_view_has_conditions(doc.as<JsonVariantConst>()))
-                vis_create();
-
-            ha_view_build(doc.as<JsonVariantConst>(), root, clock_frame, views, view_count,
-                          page, vis);
+            /* The link tiles that need the later views are added below. */
+            ha_view_end(&sink.b, head.title, views, view_count);
         }
-
-        doc.clear();
 
         c = reader.next_token();
 
