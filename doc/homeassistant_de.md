@@ -372,7 +372,7 @@ mit der Demo-Integration, über WLAN, BLE-Scan aktiv, MQTT an):
 | Freier Heap in Ruhe | 41 KB, größter Block 37 KB |
 | Freier Heap über 30 Minuten in Ruhe (alle 5 s) | 38,0 bis 41,6 KB, größter Block mindestens 34,8 KB |
 | Freier Heap beim Seitenaufbau (niedrigster Messwert) | 32,4 KB, größter Block 24,6 KB |
-| Pool peak: Ansicht mit 7 / 24 / 45 Karten | 1980 / 4872 / 6564 von 7601 Byte |
+| Pool peak: Ansicht mit 7 / 24 / 45 Karten, als ganze Ansicht gelesen | 1980 / 4872 / 6564 von 7601 Byte (gilt nicht mehr: siehe unten die Tabelle zum Lesen Karte für Karte) |
 | Dashboard mit 5 Ansichten und 120 Kacheln, `lovelace/config` 17,2 KB | wird geladen |
 | Letzte Ansicht eines 17,3-KB-Dashboards, nach vier Ansichten mit 30 Karten | wird geladen |
 

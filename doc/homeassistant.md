@@ -352,7 +352,7 @@ with the demo integration, over WLAN, BLE scan active, MQTT on):
 | Free heap, idle | 41 KB, largest block 37 KB |
 | Free heap over 30 minutes idle (every 5 s) | 38.0 to 41.6 KB, largest block at least 34.8 KB |
 | Free heap during a page load (lowest sample) | 32.4 KB, largest block 24.6 KB |
-| Pool peak: a view with 7 cards / 24 cards / 45 cards | 1980 / 4872 / 6564 bytes of 7601 |
+| Pool peak: a view with 7 cards / 24 cards / 45 cards, read as a whole view | 1980 / 4872 / 6564 bytes of 7601 (no longer so: see the table for reading a card at a time below) |
 | Dashboard of 5 views with 120 tiles, `lovelace/config` 17.2 KB | loads |
 | Last view of a 17.3 KB dashboard, after four views of 30 cards | loads |
 
