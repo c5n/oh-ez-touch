@@ -1974,8 +1974,11 @@ static void tile_to_item(const struct ha_tile_s *t, const char *root, Item *item
     switch (t->kind)
     {
     case HA_TILE_BACK:
+        /* No label, as openHAB's parent link has none: the tile draws the
+         * back arrow at full size in the middle, and a label (the root
+         * view's title) was written right across it. t->name stays in the
+         * model. */
         item->setType(type_parent_link);
-        item->setLabel(t->name);
         item->setPageLink(root);
         return;
 
