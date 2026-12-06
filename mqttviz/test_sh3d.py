@@ -5,6 +5,7 @@
 
 import io
 import math
+import os
 import unittest
 import zipfile
 
@@ -117,6 +118,80 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(self.house["name"], "test")
 
 
+class SameElevationTest(unittest.TestCase):
+    """The shape of a real home (SweetHome3D 7.4): each storey a level
+    for the building and one at the same elevation for the furniture,
+    told apart by elevationIndex alone, a hidden roof level between two
+    storeys, and gable walls that start at no height at all."""
+
+    XML = """<?xml version='1.0'?>
+<home version='7400' wallHeight='250.0'>
+  <level id='kf' name='Cellar furniture' elevation='-150.0' height='200.0'
+         elevationIndex='1'/>
+  <level id='k' name='Cellar' elevation='-150.0' height='200.0'
+         elevationIndex='0'/>
+  <level id='g' name='Ground' elevation='70.0' height='255.0'
+         elevationIndex='0'/>
+  <level id='gf' name='Ground furniture' elevation='70.0' height='280.0'
+         elevationIndex='1'/>
+  <level id='r' name='Roof' elevation='350.0' height='250.0'
+         elevationIndex='0' viewable='false'/>
+  <level id='a' name='Attic' elevation='579.0' height='250.0'
+         elevationIndex='0'/>
+  <wall id='w0' level='k' xStart='0' yStart='0' xEnd='400' yEnd='0'
+        height='200' thickness='30'/>
+  <wall id='w1' level='g' xStart='0' yStart='0' xEnd='400' yEnd='0'
+        height='255' thickness='30'/>
+  <wall id='w2' level='gf' xStart='0' yStart='100' xEnd='400' yEnd='100'
+        thickness='5'/>
+  <wall id='w3' level='a' xStart='0' yStart='0' xEnd='0' yEnd='300'
+        height='0.0' heightAtEnd='340.0' thickness='32'/>
+  <wall id='w4' level='r' xStart='0' yStart='0' xEnd='100' yEnd='0'/>
+  <room id='r0' level='gf' name='Bay'>
+    <point x='0' y='0'/><point x='100' y='0'/><point x='100' y='100'/>
+  </room>
+  <pieceOfFurniture id='p0' level='gf' name='Sofa' x='50' y='50'/>
+  <doorOrWindow id='d0' level='gf' name='Door' x='200' y='0'
+                width='90' height='210'/>
+</home>
+"""
+
+    def setUp(self):
+        self.house = sh3d.convert(make_sh3d(self.XML))
+
+    def test_a_storey_in_layers_is_one_level(self):
+        levels = self.house["levels"]
+        self.assertEqual([lv["id"] for lv in levels], ["k", "g", "a"])
+        # the lowest elevationIndex names it, whatever the file order
+        self.assertEqual(levels[0]["name"], "Cellar")
+        self.assertEqual(levels[0]["aliases"], ["kf"])
+        self.assertEqual(levels[1]["aliases"], ["gf"])
+        self.assertNotIn("aliases", levels[2])
+        # as high as the highest layer
+        self.assertEqual(levels[1]["height"], 2.8)
+
+    def test_what_lies_on_a_layer_moves_to_its_storey(self):
+        ground = [w for w in self.house["walls"] if w["level"] == "g"]
+        self.assertEqual(len(ground), 2)
+        self.assertEqual(self.house["rooms"][0]["level"], "g")
+        self.assertEqual(self.house["openings"][0]["level"], "g")
+        known = {lv["id"] for lv in self.house["levels"]}
+        for kind in ("walls", "rooms", "openings"):
+            for element in self.house[kind]:
+                self.assertIn(element["level"], known)
+
+    def test_a_layers_wall_keeps_its_own_levels_height(self):
+        layer = [w for w in self.house["walls"] if w["a"] == [0.0, 1.0]]
+        self.assertEqual(layer[0]["height"], 2.8)
+
+    def test_hidden_roof_is_left_out_and_gable_starts_low(self):
+        self.assertEqual(len(self.house["walls"]), 4)
+        gable = [w for w in self.house["walls"] if w["level"] == "a"][0]
+        self.assertGreater(gable["height"], 0)
+        self.assertLessEqual(gable["height"], 0.01)
+        self.assertEqual(gable["height_end"], 3.4)
+
+
 class LevellessTest(unittest.TestCase):
 
     def test_a_home_without_levels_has_one(self):
@@ -126,6 +201,33 @@ class LevellessTest(unittest.TestCase):
         self.assertEqual(len(house["levels"]), 1)
         self.assertEqual(house["walls"][0]["level"], house["levels"][0]["id"])
         self.assertEqual(house["walls"][0]["height"], 2.6)
+
+
+class RealHomeTest(unittest.TestCase):
+    """Any real home, named by OHEZ_SH3D: no assumption about what is in
+    it, only what every converted house has to hold.
+
+        OHEZ_SH3D=~/house.sh3d python3 mqttviz/test_sh3d.py
+    """
+
+    def test_a_real_home_holds_together(self):
+        path = os.environ.get("OHEZ_SH3D")
+        if not path:
+            self.skipTest("OHEZ_SH3D not set")
+        with open(os.path.expanduser(path), "rb") as handle:
+            house = sh3d.convert(handle.read())
+        elevations = [lv["elevation"] for lv in house["levels"]]
+        self.assertEqual(elevations, sorted(set(elevations)))
+        known = {lv["id"] for lv in house["levels"]}
+        for kind in ("walls", "rooms", "openings"):
+            for element in house[kind]:
+                self.assertIn(element["level"], known)
+        for wall in house["walls"]:
+            self.assertGreater(wall["height"], 0)
+            self.assertGreater(wall["height_end"], 0)
+            self.assertGreater(wall["thickness"], 0)
+        lo, hi = house["bounds"]["min"], house["bounds"]["max"]
+        self.assertTrue(lo[0] <= hi[0] and lo[1] <= hi[1])
 
 
 class RefusalTest(unittest.TestCase):

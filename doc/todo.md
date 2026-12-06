@@ -214,10 +214,17 @@
       laser-projection hologram, broker, access points and panels
       placed on its walls and floors, beacons multilaterated in metres.
       See [The space view](mqttviz.md#the-space-view).
-- [ ] mqttviz: Try the space view against real SweetHome3D homes --
-      it was checked against generated `Home.xml` files only. Round
-      walls' bending direction and levels with `elevationIndex` ties
-      are the likely surprises.
+- [x] mqttviz: Try the space view against real SweetHome3D homes. A
+      real home (SweetHome3D 7.4, four storeys, 117 walls, 35 doors and
+      windows) converts and draws; two things did not fit. Each storey
+      came with a furniture layer at the same elevation, listed as an
+      empty level of its own on which nothing could be placed: levels at
+      one elevation are now one, with the others as aliases. And the
+      camera cut the top off a house taller than its plan is wide. See
+      [Levels](mqttviz.md#the-space-view).
+- [ ] mqttviz: Round walls' bending direction is still checked against
+      generated files only -- the real home has none. `OHEZ_SH3D` points
+      `mqttviz/test_sh3d.py` at a home that has one.
 - [x] doc: The visualizer's pictures -- mesh, topology, detail,
       physics, layouts and the space view -- taken from a demo fleet by
       `mqttviz/demo/make-screenshots.sh`. See

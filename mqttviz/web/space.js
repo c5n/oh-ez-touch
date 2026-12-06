@@ -40,6 +40,7 @@ let houseLevels = [];        // [{id, name, elevation, height, group, ...}]
 let levelFilter = null;      // a level id, or null for the whole house
 let placeTargets = [];       // the meshes a drag may snap onto
 let bounds = { min: [-3, -3], max: [3, 3] };
+let houseFloor = 0, houseTop = 2.5;   // the house's height, in metres
 let camAdopted = false;
 let houseLoaded = false;     // the camera frames the house, once it is in
 let lastTime = performance.now();
@@ -258,6 +259,8 @@ function buildHouse() {
   holoMaterials.length = 0;
   houseLevels = [];
   placeTargets = [];
+  houseFloor = 0;
+  houseTop = 0;
 
   const levels = house && house.levels && house.levels.length
     ? house.levels
@@ -305,6 +308,8 @@ function buildHouse() {
     const top = y0 + Math.max(level.height,
                               ...walls.map((w) => Math.max(w.height,
                                                            w.height_end)));
+    houseFloor = Math.min(houseFloor, y0);
+    houseTop = Math.max(houseTop, top);
 
     if (walls.length) {
       const geometry = wallGeometry(walls, y0);
@@ -398,11 +403,15 @@ function buildHouse() {
 /* The level an id names. The house's levels carry ids long enough to
  * be their own, but a place as the server kept it arrives with a level
  * id that an older version of it cut short: such an id is still the
- * unique beginning of the level's own, and means the same level. */
+ * unique beginning of the level's own, and means the same level. A
+ * level the converter merged into the storey at its elevation is found
+ * under that storey's aliases, so what was placed on it stays put. */
 function findLevel(id) {
   if (!id) return null;
   return houseLevels.find((l) => l.id === id)
          || houseLevels.find((l) => l.id.slice(0, id.length) === id)
+         || houseLevels.find((l) => (l.aliases || []).some(
+              (a) => a === id || a.slice(0, id.length) === id))
          || null;
 }
 
@@ -957,9 +966,13 @@ function frameHouse() {
   const front = bounds.max[1] + 1.2;
   const cx = (bounds.min[0] + bounds.max[0]) / 2;
   const cz = (bounds.min[1] + front) / 2;
-  const span = Math.max(4, bounds.max[0] - bounds.min[0],
-                        front - bounds.min[1]);
-  controls.target.set(cx, 0.8, cz);
+  let span = Math.max(4, bounds.max[0] - bounds.min[0],
+                      front - bounds.min[1]);
+  // a house taller than 0.6 of its plan is wide -- three storeys and a
+  // cellar -- would lose its top: look higher, and from further away
+  const tall = Math.max(0, houseTop - houseFloor - span * 0.6);
+  span += tall;
+  controls.target.set(cx, 0.8 + tall / 2, cz);
   camera.position.set(cx + span * 0.55, span * 0.85, cz + span * 1.0);
   controls.update();
 }

@@ -390,7 +390,11 @@ doors and windows as frames of orange light.
    looked at: that one whole, the ones below it dimmed, the ones above
    not at all -- the roof lifted off, and with it everything placed up
    there. With *all* shown a drag lands on the highest floor under the
-   pointer; pick a level to reach the ones below.
+   pointer; pick a level to reach the ones below. Levels that
+   SweetHome3D keeps at one elevation -- a storey and a second layer of
+   it for the furniture, told apart by their elevation index -- are one
+   level here, named after the first, and a level SweetHome3D hides is
+   left out. A house taller than its plan is wide is framed whole.
 
   ![The ground floor alone: the upper floor, the broker and the bedroom's panel lifted off with the roof](img/mqttviz_space_ground.png)
 * **Beacons find their own places.** A beacon heard by two or more

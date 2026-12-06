@@ -151,8 +151,26 @@ def convert(data, name=None):
         level_height[ident] = height
 
     levels.sort(key=lambda lv: (lv["elevation"], lv["index"]))
+
+    # Levels at one elevation are one storey in layers -- SweetHome3D's
+    # "add level at same elevation", ordered by elevationIndex, and in a
+    # real home most often a second layer for the furniture. Its 3D view
+    # draws them together, and so does this: the first one stands for
+    # all, the others' ids become its aliases, and what lies on them is
+    # moved onto it. Otherwise the storey is listed twice, once empty,
+    # and choosing the empty one leaves nothing to place an object on.
+    merged = {}
+    storeys = []
     for level in levels:
         del level["index"]
+        if storeys and storeys[-1]["elevation"] == level["elevation"]:
+            first = storeys[-1]
+            first.setdefault("aliases", []).append(level["id"])
+            first["height"] = max(first["height"], level["height"])
+            merged[level["id"]] = first["id"]
+        else:
+            storeys.append(level)
+    levels = storeys
     known = {level["id"] for level in levels}
 
     if not levels:
@@ -162,6 +180,7 @@ def convert(data, name=None):
 
     def level_of(element):
         ident = element.get("level") or DEFAULT_LEVEL
+        ident = merged.get(ident, ident)
         if ident not in known:
             # a level hidden in the file, or a file without levels
             # naming one anyway: only the default may stand in
@@ -178,8 +197,11 @@ def convert(data, name=None):
         if level is None or None in coords:
             continue
         thickness = _num(element, "thickness", 10.0)
+        # a wall without a height is as high as its own level, even
+        # one merged into another
         height = _num(element, "height",
-                      level_height.get(level, wall_height))
+                      level_height.get(element.get("level"),
+                                       level_height.get(level, wall_height)))
         height_end = _num(element, "heightAtEnd", height)
         points = _arc_points(*coords, _num(element, "arcExtent", 0.0))
 
