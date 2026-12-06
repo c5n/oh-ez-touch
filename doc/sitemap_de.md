@@ -78,16 +78,29 @@ alle zwei Sekunden) und für einen neuen Schnappschuss, der während der Anzeige
 eintrifft.
 
 Das Bedienfeld fragt das Bild unter `/rest/items/<item>/state` mit
-`Accept: image/*` ab. Dadurch sendet openHAB das JPEG selbst statt des
+`Accept: image/*` ab. Dadurch sendet openHAB das Bild selbst statt des
 gespeicherten Base64-Texts. Das Bedienfeld decodiert es während des Empfangs
 und verkleinert es während der Decodierung auf höchstens die halbe
 Bildschirmgröße; dargestellt wird es dann mit der doppelten Größe. Ein
-640x480-Schnappschuss wird im Querformat zu 107x80. Das Bild ist unscharf, aber
+640x480-Schnappschuss wird im Querformat zu 123x92: Eine Seite des Bildes
+füllt immer ihre Box. Das Bild ist unscharf, aber
 ein Bild in voller Größe passt nicht in den Speicher eines Bedienfelds ohne
-PSRAM. Unterstützt wird nur baseline JPEG; ein progressives JPEG oder PNG zeigt
-„No picture“. Wenn das Binding einen kleineren Schnappschuss liefern kann,
-fordern Sie diesen an: Er wird schneller geladen und sieht nicht schlechter
-aus.
+PSRAM. Wenn das Binding einen kleineren Schnappschuss liefern kann, fordern
+Sie diesen an: Er wird schneller geladen und sieht nicht schlechter aus.
+
+Ein Baseline-JPEG ist das, was eine Kamera sendet und was das Panel am besten
+anzeigt. Zwei weitere Dateiarten werden mit Einschränkungen angezeigt:
+
+- Ein **progressives JPEG** wird höchstens mit einem Achtel seiner Größe
+  angezeigt: 80x60 aus 640x480, 240x135 aus 1920x1080. Das Panel liest nur die
+  ersten Scans der Datei. Die späteren Scans enthalten die Details und
+  bräuchten das ganze Bild im Speicher.
+- Ein **PNG** braucht beim Dekodieren bis zu 32 KB Heap in Stücken von 1 KB
+  sowie eine Bildzeile. Ein Panel, das weniger frei hat, zeigt „No picture“,
+  und die serielle Konsole meldet `out of memory`. Ein PNG, das entpackt
+  kleiner als 32 KB ist, braucht weniger. Ein Interlaced-PNG und ein PNG, das
+  breiter oder höher als 4096 Pixel ist, werden nicht angezeigt. Transparente
+  Stellen sind schwarz.
 
 Das Bild kann auch selbstständig von jeder Seite aus geöffnet werden, wenn es
 an der Tür klingelt. Siehe [Türklingel](configuration_de.md#türklingel).

@@ -114,14 +114,24 @@ sink, so both can be tested on the host.
   of 1 byte to 100 KB and parses what comes out. It also cuts at every
   position around an escape sequence and a UTF-8 character, and checks that a
   newline starts a fresh line of an event stream.
-- **test_image_decode**: the JPEG decoder in `main/openhab/image_decode.c`,
-  over TJpgDec. The fixtures in `test/host/fixtures/` are four flat quadrants
-  (red, green, blue, white) at 640x480, 800x600 and 1920x1080, and a
-  progressive copy. Each one has to come out inside the box it was asked to
-  fit, with each quadrant's colour in its place, from reads of any size. The
-  progressive file, a stream cut in half, `UNDEF` and an empty body have to
-  fail without leaving anything allocated. The suite also checks the choice
-  of descale and pixel step for every size up to 4000x3000.
+- **test_image_decode**: the picture decoders in `main/openhab/`:
+  `image_decode.c` over TJpgDec for baseline JPEG, `image_jpeg_prog.c` for
+  progressive JPEG and `image_png.c` for PNG. The fixtures in
+  `test/host/fixtures/` are four flat quadrants (red, green, blue, white).
+  Each one has to come out inside the box it was asked to fit, with one side
+  of the box filled and each quadrant's colour in its place, from reads of
+  any size. The baseline files are reduced by factors that are no whole
+  number, and no pixel of the result may be left unwritten. The progressive
+  files have their DC scans interleaved, split into luma and chroma, one per
+  component with chroma first, and with restart markers. Every PNG is also
+  decoded by lodepng and averaged in the test, and the two results have to
+  match pixel for pixel: RGB with a full 32 KB window, a 512 byte window,
+  stored blocks, alpha, 16 bits, grey with alpha and a 2-bit palette. A
+  checkerboard of single pixels has to come out mid-grey. An interlaced PNG is
+  refused. Files cut at any length and files with one bit changed have to
+  fail or decode without leaving anything allocated; the sanitizer build
+  checks that they read nothing outside their buffers.
+  `make_picture_fixtures.py` writes the progressive and PNG fixtures.
 - **test_ha_model**: the Home Assistant connector's parts without a socket,
   in `main/homeassistant/`. The WebSocket frame header of `ha_ws.c`: the
   three length forms, a fragmented frame, and the headers the client

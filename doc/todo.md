@@ -53,8 +53,13 @@
 - [ ] openhab: The picture has not been fetched on hardware. Measure the
       client task's stack (4 KB, with TJpgDec on it) and the heap during a
       ring, and whether an Image item's page loads on a fragmented heap.
-- [ ] openhab_ui: Show a progressive JPEG or a PNG. TJpgDec reads baseline
-      JPEG only, and a PNG would have to be decoded whole.
+- [x] openhab_ui: Show a progressive JPEG or a PNG. A progressive JPEG is
+      shown from its DC scans, at an eighth of its size at most. A PNG is
+      inflated through a window of 1 KB segments, 32 KB at most. See
+      [Image](sitemap.md#image-a-doorbell-or-a-camera).
+- [ ] openhab_ui: A progressive JPEG and a PNG have not been decoded on
+      hardware. Measure the heap and the time a PNG takes, and whether a
+      640x480 PNG finds its 32 KB on an ArduiTouch at all.
 - [ ] openhab: Send an API token. The panel sends none, so `/rest/events`,
       `/rest/sitemaps/events`, the sitemap and the item states have to be open
       to an anonymous client.
@@ -93,9 +98,9 @@
       in 0.2 to 0.5 s; free heap at least 11.2 KB while a picture is
       decoded. See
       [Resources on the panel](homeassistant.md#resources-on-the-panel).
-- [ ] homeassistant, openhab_ui: Shrink a picture by any factor, not by a
-      whole one. When the heap makes the box small, a 150x103 camera
-      picture is shown at 50x35 instead of the box's 90x51.
+- [x] homeassistant, openhab_ui: Shrink a picture by any factor, not by a
+      whole one. A picture fills one side of its box: a 150x103 camera
+      picture is shown at 74x51 in the box of 90x51, where it was 50x35.
 - [x] homeassistant: Follow the visibility conditions of cards. See
       [Visibility conditions](homeassistant.md#visibility-conditions).
 - [x] openhab: Follow sitemap changes as well. `/rest/sitemaps/events` pushes

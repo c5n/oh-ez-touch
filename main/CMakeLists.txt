@@ -171,6 +171,8 @@ if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
         "homeassistant/ha_ws.c"
         # Pure (TJpgDec and libc), and openHAB's only by its directory.
         "openhab/image_decode.c"
+        "openhab/image_jpeg_prog.c"
+        "openhab/image_png.c"
 
         "mqtt/ha_discovery.cpp"
         "mqtt/ha_notify.cpp"
@@ -190,6 +192,8 @@ else()
         "openhab/openhab_bell.cpp"
         "openhab/openhab_client.cpp"
         "openhab/image_decode.c"
+        "openhab/image_jpeg_prog.c"
+        "openhab/image_png.c"
         "openhab/json_squeeze.c"
         "openhab/openhab_color.c"
         "openhab/openhab_discover.cpp"

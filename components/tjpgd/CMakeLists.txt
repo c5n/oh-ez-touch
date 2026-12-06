@@ -1,6 +1,6 @@
 # TJpgDec R0.03 by ChaN, vendored unmodified from
 # https://elm-chan.org/fsw/tjpgd/ (tjpgd3.zip; the licence is at the top of
-# tjpgd/tjpgd.c). Used by ui/image_decode.cpp to decode a doorbell's JPEG
+# tjpgd/tjpgd.c). Used by openhab/image_decode.c to decode a doorbell's JPEG
 # snapshot as it streams in.
 #
 # Not the copy inside LVGL: that one is compiled only with LV_USE_TJPGD, which

@@ -407,18 +407,6 @@ static void image_result(const struct image_decode_s *img, struct connector_resu
     res->ok = true;
 }
 
-static const char *image_decode_name(enum image_decode_e rc)
-{
-    switch (rc)
-    {
-    case IMAGE_DECODE_OK:          return "ok";
-    case IMAGE_DECODE_UNSUPPORTED: return "not a baseline JPEG";
-    case IMAGE_DECODE_NO_MEMORY:   return "out of memory";
-    case IMAGE_DECODE_BROKEN:
-    default:                       return "not a JPEG, or cut short";
-    }
-}
-
 struct fixture_stream_s
 {
     const unsigned char *data;
@@ -452,7 +440,7 @@ static void perform_image_offline(const struct request_s *req, struct connector_
     f.data = sim_image_fixture_get(&f.len);
     image_box(req, &max_w, &max_h);
 
-    enum image_decode_e rc = image_decode_jpeg(fixture_read, &f, max_w, max_h, &img);
+    enum image_decode_e rc = image_decode(fixture_read, &f, max_w, max_h, &img);
 
     if (rc != IMAGE_DECODE_OK)
     {
@@ -654,7 +642,7 @@ static void perform_image(const struct request_s *req, struct connector_result_s
     if (openhab_http_stream_open(req->url, "image/*") == false)
         return;
 
-    enum image_decode_e rc = image_decode_jpeg(http_read, NULL, max_w, max_h, &img);
+    enum image_decode_e rc = image_decode(http_read, NULL, max_w, max_h, &img);
 
     if (rc == IMAGE_DECODE_OK)
         http_drain();
@@ -663,12 +651,14 @@ static void perform_image(const struct request_s *req, struct connector_result_s
 
     if (rc != IMAGE_DECODE_OK)
     {
-        ESP_LOGE(TAG, "GET %s: %s", req->url, image_decode_name(rc));
+        ESP_LOGE(TAG, "GET %s: %s: %s", req->url, image_format_name(img.format),
+                 image_decode_name(rc));
         return;
     }
 
-    ESP_LOGI(TAG, "picture %ux%u shown at %ux%u", (unsigned)img.source_width,
-             (unsigned)img.source_height, (unsigned)img.width, (unsigned)img.height);
+    ESP_LOGI(TAG, "%s %ux%u shown at %ux%u", image_format_name(img.format),
+             (unsigned)img.source_width, (unsigned)img.source_height, (unsigned)img.width,
+             (unsigned)img.height);
 
     image_result(&img, res);
 }

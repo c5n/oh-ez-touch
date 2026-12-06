@@ -71,14 +71,26 @@ picture fetches it again, so does `refresh=` (in milliseconds, at most every
 two seconds), and so does a new snapshot arriving while it is open.
 
 The panel asks for the picture at `/rest/items/<item>/state` with
-`Accept: image/*`, which makes openHAB send the JPEG itself instead of the
+`Accept: image/*`, which makes openHAB send the picture itself instead of the
 base64 text it stores. The panel decodes it while it arrives and shrinks it
 while decoding, to half the screen's size or less, and draws it at twice that.
-A 640x480 snapshot ends up 107x80 in landscape. The picture is soft, but a
-full-size one does not fit the memory of a panel without PSRAM. Only baseline
-JPEG is supported; a progressive JPEG or a PNG shows "No picture". If the
-binding can deliver a smaller snapshot, ask it for one: it loads faster and
-looks no worse.
+A 640x480 snapshot ends up 123x92 in landscape: one side of the picture always
+fills its box. The picture is soft, but a full-size one does not fit the
+memory of a panel without PSRAM. If the binding can deliver a smaller
+snapshot, ask it for one: it loads faster and looks no worse.
+
+A baseline JPEG is what a camera sends and what the panel shows best. Two
+other kinds of file are shown with limits:
+
+- A **progressive JPEG** is shown at an eighth of its size at most: 80x60 out
+  of 640x480, 240x135 out of 1920x1080. The panel reads only the first scans
+  of the file. The later scans, which carry the detail, would need the whole
+  picture in memory.
+- A **PNG** needs up to 32 KB of heap while it is decoded, in pieces of 1 KB,
+  and one row of the picture. A panel that has less free shows "No picture",
+  and the serial console says `out of memory`. A PNG that is smaller than
+  32 KB unpacked needs less. An interlaced PNG and a PNG wider or higher than
+  4096 pixels are not shown. Transparent parts are black.
 
 The picture can also open by itself, from any page, when the doorbell rings.
 See [Doorbell](configuration.md#doorbell).

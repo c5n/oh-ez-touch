@@ -224,12 +224,17 @@ the access token as the bearer token:
 | `camera` | `GET /api/camera_proxy/<entity>?width=<w>&height=<h>` |
 | `image` | `GET /api/image_proxy/<entity>` |
 
-The panel decodes the JPEG while it arrives and shrinks it to half the
+The panel decodes the picture while it arrives and shrinks it to half the
 screen's size or less (about 160x92 in landscape), the same way as in an
 openHAB build. When the largest free heap block is too small for that, the
 panel asks for a smaller picture: on the ArduiTouch with BLE and MQTT on,
-the box is 120x69 or 90x51. Only baseline JPEG is supported. A progressive JPEG or a PNG
-shows "No picture", and the serial console names the reason.
+the box is 120x69 or 90x51. The picture fills one side of that box: a
+150x103 picture is shown at 74x51 in the smallest box. A baseline JPEG is
+shown best. A progressive JPEG and a PNG are shown with the limits that
+[Image](sitemap.md#image-a-doorbell-or-a-camera) describes: a progressive
+JPEG at an eighth of its size at most, a PNG only when up to 32 KB of heap
+are free. When a picture cannot be shown, the tile shows "No picture", and
+the serial console names the reason.
 
 - **Camera**: `width` and `height` make Home Assistant scale the camera's
   JPEG down before it sends it. Home Assistant uses its scaling factors from
@@ -239,8 +244,8 @@ shows "No picture", and the serial console names the reason.
   arrives as a 225x154 baseline JPEG (11 KB). A picture that is smaller than
   8/7 of the requested size is not scaled and arrives as the camera sends
   it. A PNG camera is never scaled.
-- **Image entity**: Home Assistant sends the picture as it is stored. It must
-  be a baseline JPEG.
+- **Image entity**: Home Assistant sends the picture as it is stored. A
+  baseline JPEG is the best choice.
 
 An open camera picture is fetched again every 10 seconds, as Home
 Assistant's own picture cards do. An image entity's state is the time of its
@@ -303,9 +308,9 @@ set, the tiles show the placeholder icon.
 - Plain HTTP and WebSocket only, no TLS.
 - Six tiles per page, three clock items. Cards past the sixth tile are not
   shown.
-- Pictures: baseline JPEG only, at most half the screen's size, no PNG and
-  no progressive JPEG (a camera's picture is scaled by Home Assistant and
-  arrives as baseline JPEG). No live stream.
+- Pictures: at most half the screen's size. A progressive JPEG is shown at
+  an eighth of its size at most, a PNG needs up to 32 KB of free heap, an
+  interlaced PNG is not shown. No live stream.
 - Visibility conditions: at most 24 condition nodes, 384 bytes of entity
   ids and values, 16 followed cards and 6 entities per page, `and`, `or`,
   `not` nested at most 4 levels. A condition past these limits holds: its
@@ -373,6 +378,10 @@ dashboard `ohez-door` of the bench, each picture opened by a ring of
 | image entity, baseline JPEG 1920x1080 (39 KB) | as stored | 67x38 | 1.5 s |
 | image entity, baseline JPEG 4000x3000 (1.6 MB) | as stored | 91x69 | 20 s |
 | PNG camera, progressive image entity | | "No picture" | |
+
+This table is from the firmware that reduced a picture by whole factors only
+and read baseline JPEG only. The sizes in "Shown at" are larger now, and the
+last row no longer holds. Neither has been measured on a panel yet.
 
 | Measurement | Value |
 | --- | --- |
