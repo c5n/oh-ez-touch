@@ -120,13 +120,20 @@ RFC-6455-Client über nicht blockierende Sockets, aus dem Grund, den
 - **Eine Seite** ist eine Ansicht des Dashboards. `lovelace/config` sendet das
   ganze Dashboard in einer Nachricht; ein Dashboard mit fünf Ansichten und 120
   Kacheln hatte 16,5 KB, mehr als der Arbeitspuffer. Der Task geht deshalb
-  das Array `views` durch, während die Nachricht ankommt, und deserialisiert
-  jeweils eine Ansicht über einen ArduinoJson-Filter: die gewünschte mit ihren
-  Karten, jede andere nur mit Titel und Pfad. Die Seite entsteht im
-  Arbeitspuffer, der JSON-Pool dahinter, und geht wie ein openHAB-Seitenbody
-  an die UI. Der Pool (`ha_arena.hpp`) nimmt jeweils eine Ansicht mit allen
-  ihren Karten auf: auf dem ArduiTouch etwa 45 `tile`-Karten. Eine größere
-  Ansicht scheitert mit `NoMemory`.
+  das Array `views` durch, während die Nachricht ankommt, und die gewünschte
+  Ansicht Karte für Karte (`ha_view_stream.hpp`): Jede Karte wird über einen
+  ArduinoJson-Filter deserialisiert und wird zu ihren Kacheln, bevor die
+  nächste gelesen wird. Von jeder anderen Ansicht werden nur Titel und Pfad
+  gelesen. Die Seite entsteht im Arbeitspuffer, der JSON-Pool dahinter, und
+  geht wie ein openHAB-Seitenbody an die UI. Der Pool (`ha_arena.hpp`) nimmt
+  jeweils eine Karte auf, eine Ansicht darf also beliebig viele Karten haben;
+  nur eine einzelne Karte, die größer als der Pool ist, lässt die Seite mit
+  `NoMemory` scheitern. Die Reihenfolge der Schlüssel bestimmt das Dashboard:
+  Der `path` einer Ansicht kann nach ihren Karten kommen und die `visibility`
+  einer Section nach deren Karten, so wie der Dashboard-Editor sie speichert.
+  Eine über ihren Pfad gewünschte Ansicht wird deshalb aufgebaut, bis ihr Pfad
+  sie als eine andere ausweist, und eine Section, die sich als verborgen
+  herausstellt, wird wieder von der Seite genommen.
 - **Zustände** kommen über `subscribe_entities` für die Entitäten der Seite.
   Die erste Nachricht (2,2 KB für sechs Entitäten, ein Media-Player allein
   etwa 900 Byte) bestimmt die Kacheltypen; danach geht die Seite an die UI.

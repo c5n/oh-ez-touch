@@ -140,6 +140,17 @@ sink, so both can be tested on the host.
   and an attribute nested deeper than ArduinoJson's limit are left out
   instead of failing the view or the change message; and the `views` of the
   result are found, not a `views` deeper in another member or in a string.
+- **test_ha_view_stream**: a Lovelace view read one card at a time
+  (`main/homeassistant/ha_view_stream.hpp`). The views of the fixture
+  dashboard and a view full of conditions give the same page, and the same
+  condition table, as the view built whole. A view of 500 cards takes the
+  pool of one card. A card larger than the pool is reported and passed over,
+  and the cards after it are read from the right place, for every pool size.
+  The order of the keys: a path after the cards, and a section's visibility
+  after its cards, which must show the page of the other order at the first
+  load, with the states known and after a change. The walk is written by
+  hand, so the suite cuts each text at every length; under AddressSanitizer
+  that is the test that it never reads past the end.
 - **test_ha_discovery**: Home Assistant MQTT discovery and the firmware
   update entity, in `main/mqtt/ha_discovery.cpp` and `main/ota/ota_check.c`.
   The configs parse back as JSON with the right keys, a quote in a base topic

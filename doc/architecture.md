@@ -119,12 +119,18 @@ requests and the task's results travel on queues, as with the openHAB client.
 - **A page** is one view of the dashboard. `lovelace/config` sends the whole
   dashboard in one message; a dashboard of five views with 120 tiles was
   16.5 KB, more than the work buffer. So the task walks the `views` array
-  while the message arrives and deserializes one view at a time through an
-  ArduinoJson filter: the wanted view with its cards, every other view with
-  its title and path only. The page is built in the work buffer, the JSON
-  pool behind it, and handed to the UI like an openHAB page body. The pool
-  (`ha_arena.hpp`) holds one view at a time, with all its cards: on the
-  ArduiTouch about 45 `tile` cards. A larger view fails with `NoMemory`.
+  while the message arrives, and the wanted view one card at a time
+  (`ha_view_stream.hpp`): each card is deserialized through an ArduinoJson
+  filter and becomes its tiles before the next one is read. Of every other
+  view only the title and path are read. The page is built in the work
+  buffer, the JSON pool behind it, and handed to the UI like an openHAB page
+  body. The pool (`ha_arena.hpp`) holds one card at a time, so a view can
+  have any number of cards; only a single card larger than the pool fails
+  the page with `NoMemory`. The order of the keys is the dashboard's: a
+  view's `path` can come after its cards, and a section's `visibility`
+  after its cards, as the dashboard editor stores them. A view wanted by
+  its path is therefore built until its path says it is another view, and a
+  section that turns out to be hidden is taken back from the page.
 - **States** come from `subscribe_entities` for the page's entities. Its
   first message (2.2 KB for six entities, a media player alone about 900
   bytes) decides the tile types; the page goes to the UI after it. Later

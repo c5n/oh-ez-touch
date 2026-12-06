@@ -42,7 +42,11 @@
 template <class Source> class HaDepthReader
 {
   public:
-    explicit HaDepthReader(Source &source) : src(source) {}
+    /* `base`: how deep the value that is read sits in its document; its
+     * own objects and arrays count from there. */
+    explicit HaDepthReader(Source &source, size_t base = 0) : src(source), depth(base), floor(base)
+    {
+    }
 
     int read()
     {
@@ -86,7 +90,7 @@ template <class Source> class HaDepthReader
 
         case '}':
         case ']':
-            if (depth > 0)
+            if (depth > floor)
                 depth--;
             break;
 
@@ -95,6 +99,22 @@ template <class Source> class HaDepthReader
         }
 
         return c;
+    }
+
+    /* Whether the value being read is still open: after a parse that
+     * stopped in the middle of it (NoMemory). */
+    bool open() const { return depth > floor || in_string; }
+
+    /* Read the rest of an open value and throw it away, so that the source
+     * is at the value's end as after a parse that succeeded. False at the
+     * end of the input. */
+    bool drain()
+    {
+        while (open())
+            if (read() < 0)
+                return false;
+
+        return true;
     }
 
     size_t readBytes(char *buf, size_t len)
@@ -153,6 +173,7 @@ template <class Source> class HaDepthReader
 
     Source &src;
     size_t  depth = 0;
+    size_t  floor = 0;
     size_t  cut = 0;
     uint8_t pending = 4; /* index into "null"; 4: nothing pending */
     bool    in_string = false;
@@ -177,6 +198,37 @@ DeserializationError ha_json_parse(JsonDocument &doc, Source &source, JsonDocume
 
     if (truncated != NULL)
         *truncated = in.truncated();
+
+    return err;
+}
+
+/* Parse one object or array that sits `base` levels deep in its document
+ * (a card of a view's `cards` sits 2 deep: the view, the array), with the
+ * same cut at HA_JSON_DEPTH counted from the document's top. The value must
+ * start with '{' or '[': then the parse reads exactly up to the bracket that
+ * closes it.
+ *
+ * A value the pool has no room for (NoMemory) is read to its end and thrown
+ * away, so that the caller can go on with what follows it; `doc` is empty.
+ * `truncated`, if not NULL, is raised by the number of values left out. */
+template <class Source>
+DeserializationError ha_json_parse_part(JsonDocument &doc, Source &source, JsonDocument &filter,
+                                        size_t base, size_t *truncated = NULL)
+{
+    HaDepthReader<Source> in(source, base);
+
+    DeserializationError err =
+        deserializeJson(doc, in, DeserializationOption::Filter(filter),
+                        DeserializationOption::NestingLimit(HA_JSON_DEPTH - base));
+
+    if (err)
+        doc.clear();
+
+    if (err == DeserializationError::NoMemory && in.drain() == false)
+        err = DeserializationError::IncompleteInput;
+
+    if (truncated != NULL)
+        *truncated += in.truncated();
 
     return err;
 }

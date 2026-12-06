@@ -318,11 +318,13 @@ set, the tiles show the placeholder icon.
   from the view: for example the `target` of an action in a tile card inside
   two stacks in a section. The panel logs `dashboard view N: K values deeper
   than 10 levels left out` and shows the rest of the view.
-- A view must fit the panel's JSON pool. The panel reads all cards of the
-  view, also the cards past the sixth tile. On the ArduiTouch, a view of 45
-  `tile` cards loads and a view of 50 does not: the panel shows the
-  failed-page box and logs `dashboard view 0: NoMemory`. Give the panel
-  views with few cards.
+- A view can have any number of cards: the panel reads a view one card at
+  a time. One card of the view, with the cards inside it, must fit the
+  panel's JSON pool. A card that does not fit fails the page: the panel
+  shows the failed-page box and logs `a card does not fit the pool` and
+  `dashboard view 0: NoMemory`. This is a stack or grid of many cards, or an
+  `entities` card of very many rows; on the ArduiTouch a whole view of 45
+  `tile` cards was what the pool held. Split such a card.
 - The failed-page box still says "SITEMAP ACCESS FAILED", as in an openHAB
   build.
 
@@ -338,8 +340,8 @@ I (15286) connector: page "ha:ohez-panel": 6 tiles, stack low water 2220, pool p
   free since boot. The stack is 6144 bytes.
 - **pool peak**: the most the JSON pool held while the page loaded, against
   the pool's size. The pool is the part of the 12 KB work buffer the page
-  leaves free. The pool takes one view at a time, so the largest view
-  decides the peak.
+  leaves free. The pool takes one card of the view at a time, and then the
+  states of the page's entities, so the largest of these decides the peak.
 
 Measured on an ArduiTouch 2.4" (commit 8bb8b2f, Home Assistant 2026.11.1
 with the demo integration, over WLAN, BLE scan active, MQTT on):
@@ -412,6 +414,31 @@ every 100 ms:
 | Free heap idle, dashboard without conditions | 36.5 KB, largest block 34.8 KB |
 | Free heap idle, `ohez-cond` (condition table allocated) | 35.4 to 36.0 KB, largest block 32.8 KB |
 | Free heap during the reloads (lowest sample) | 27.2 KB, largest block 24.6 KB |
+
+Reading a view one card at a time, measured on an ArduiTouch 2.4" (this
+change on 8952d47, compared with the firmware before it on the same panel;
+MQTT and discovery on, BLE scan active, each value from one page load
+after a restart). The views of 7 to 1000 `tile` cards come from a stand-in
+for Home Assistant's WebSocket API, the bench dashboards from Home
+Assistant 2026.11.1:
+
+| Measurement | Before | Now |
+| --- | --- | --- |
+| View of 7 `tile` cards: pool peak | 1828 bytes of 7601 | 1456 |
+| View of 45 / 200 `tile` cards | NoMemory (pool 7576 of 7601) | loads, pool peak 1456 |
+| View of 1000 `tile` cards, `lovelace/config` 135 KB | not run | loads in 3 s more than 200 cards, pool peak 1456 |
+| Dashboard of 5 views, four of them with 200 cards | not run | loads |
+| Section of 112 cards whose `visibility` follows its `cards` | not run | loads, pool peak 1508 |
+| An `entities` card with 300 rows | not run | NoMemory: `a card does not fit the pool (7572 of 7601)` |
+| Stack low water, 7 `tile` cards | 2220 bytes free of 6144 | 2124 |
+| Stack low water, `ohez-panel` | 2108 | 1996 to 2012 |
+| Stack low water, `ohez-cond` | 2076 | 1900 |
+| Stack low water, `ohez-deep` (a card 11 levels deep) | 1836 | 1692 |
+| Pool peak, `ohez-cond` | 3316 bytes of 7601 | 1820 |
+
+Reading a card at a time costs 100 to 180 bytes of stack. The pool peak
+of a view no longer follows the number of its cards; what is left is the
+largest card and the states of the page's entities.
 
 The other boards (ArduiTouch 2.8", Lanbon L8, Cheap Yellow Display) have
 not run the Home Assistant build on a panel yet.
