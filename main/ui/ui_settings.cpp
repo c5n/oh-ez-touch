@@ -31,6 +31,7 @@
 #include "openhab/openhab_sitemaps.hpp"
 #endif
 #include "control/beeper_control.hpp"
+#include "ble/ble_scan.hpp"
 #include "peripherals/relay.hpp"
 #include "peripherals/sensor_bme280.hpp"
 #include "peripherals/sensor_ds18b20.hpp"
@@ -137,13 +138,14 @@ enum info_page_e
     INFO_PAGE_NETWORK,     /* the addresses it answers to     */
     INFO_PAGE_WIFI,        /* the radio link                  */
     INFO_PAGE_SENSORS,     /* the sensors, and the relays     */
+    INFO_PAGE_BEACONS,     /* what the BLE scanner hears      */
     INFO_PAGE_COUNT
 };
 
 /* The pages' names, for the bar: the footer counts them, and the bar is
  * where "Systeminfo (General)" spells out which one is showing. */
 static const char *const info_page_names[INFO_PAGE_COUNT] = {
-    "General", "Network", "WiFi", "Sensors",
+    "General", "Network", "WiFi", "Sensors", "Beacons",
 };
 
 /* Enough for the widest text field in Config, which is the 63 character MQTT
@@ -2547,7 +2549,7 @@ static void info_gap(lv_obj_t *rows)
     lv_obj_set_size(gap, lv_pct(100), 8);
 }
 
-/* --------------------------------------------------------- the four pages */
+/* --------------------------------------------------------- the five pages */
 
 /* Page one: the firmware itself -- what is running, since when, and how much
  * memory it has to spare. The heap pair is the web status page's diagnosis,
@@ -2735,7 +2737,61 @@ static void info_sensors_page(lv_obj_t *rows)
     info_row(rows, labels, "Relays:", buffer);
 }
 
-/* The Systeminfo screen: four pages turned by the footer's arrows, each one
+/* Page five: the Bluetooth LE advertisers in range, as of the scan window
+ * that closed last. One line of summary and the five most interesting
+ * advertisers -- beacons first, then by signal -- which is what the page's
+ * six lines hold; the summary's count says when there are more. The table
+ * is ble_scan.cpp's own, read on the task that fills it.
+ *
+ * A snapshot like every page here: it is built when it is turned to, and a
+ * beacon that walks in afterwards shows the next time. */
+static void info_beacons_page(lv_obj_t *rows)
+{
+    static const char *const kinds[BLE_BEACON_KIND_COUNT] = {"Device:", "iBeacon:", "Eddy UID:",
+                                                             "Eddy URL:"};
+    struct ble_scan_seen_s seen[5];
+    char                   buffer[64];
+    int32_t                labels = info_label_width("Eddy UID:");
+
+    if (ble_scan_active() == false)
+    {
+        /* The setting is off, or there is no radio: either way nothing is
+         * listening, which is what the row says. */
+        info_row(rows, labels, "Scan:", "off");
+        return;
+    }
+
+    unsigned total = 0;
+    unsigned count = ble_scan_seen(seen, sizeof(seen) / sizeof(seen[0]), &total);
+
+    if (total == 0)
+        snprintf(buffer, sizeof(buffer), "nothing heard yet");
+    else if (total > count)
+        snprintf(buffer, sizeof(buffer), "%u in range, %u shown", total, count);
+    else
+        snprintf(buffer, sizeof(buffer), "%u in range", total);
+
+    info_row(rows, labels, "Scan:", buffer);
+
+    for (unsigned i = 0; i < count; i++)
+    {
+        const struct ble_scan_seen_s *s = &seen[i];
+        unsigned kind = ((unsigned)s->kind < BLE_BEACON_KIND_COUNT) ? (unsigned)s->kind : 0;
+
+        /* The signal first: it is the same width on every row, and the
+         * label behind it is what the row dots when it does not fit. A
+         * distance only where the beacon says how loud it is at a metre. */
+        if (s->distance_m >= 0.0f)
+            snprintf(buffer, sizeof(buffer), "%d dBm %.1f m  %s", (int)s->rssi,
+                     (double)s->distance_m, s->label);
+        else
+            snprintf(buffer, sizeof(buffer), "%d dBm  %s", (int)s->rssi, s->label);
+
+        info_row(rows, labels, kinds[kind], buffer);
+    }
+}
+
+/* The Systeminfo screen: five pages turned by the footer's arrows, each one
  * few enough lines to fit between the bar and the footer without scrolling
  * -- the budget is the tallest small face's: a small line of up to 23 px,
  * six of them in the 140 px the chrome leaves of a 240 px panel, and
@@ -2759,6 +2815,10 @@ static void info_tab_build(lv_obj_t *rows)
 
     case INFO_PAGE_SENSORS:
         info_sensors_page(rows);
+        break;
+
+    case INFO_PAGE_BEACONS:
+        info_beacons_page(rows);
         break;
 
     default:

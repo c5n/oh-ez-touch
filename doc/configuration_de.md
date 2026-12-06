@@ -51,7 +51,7 @@ Drücken Sie auf die obere Leiste, um den Einstellungsbildschirm zu öffnen. In 
 | &nbsp;&nbsp;Gerät (Stiftsymbol) | Der Hostname. Er ist auch der Name des Einrichtungszugangspunkts. Über **PINs** in der unteren Leiste können die beiden PINs eingerichtet, geändert und entfernt werden. |
 | &nbsp;&nbsp;Touch (Tastatursymbol) | Die vier Touchscreen-Kalibrierungswerte und eine Schaltfläche **Kalibrieren**. Siehe [Touchscreen kalibrieren](#touchscreen-kalibrieren). |
 | &nbsp;&nbsp;Uhrzeit (Sync-Symbol) | NTP-Host, GMT-Versatz und Sommerzeit. |
-| Info (Listensymbol) | Systeminformationen, ein Thema pro Seite -- Firmware, Netzwerkadressen, Funkverbindung, Sensoren und Relais -- durch die Pfeile in der unteren Leiste durchblätterbar. |
+| Info (Listensymbol) | Systeminformationen, ein Thema pro Seite -- Firmware, Netzwerkadressen, Funkverbindung, Sensoren und Relais, [BLE-Beacons in Reichweite](ble_de.md#auf-dem-panel) -- durch die Pfeile in der unteren Leiste durchblätterbar. |
 
 Jede Einstellung ist eine Zeile mit dem Namen links und der Bedienelement daneben: ein Ein-/Ausschalter für Einstellungen mit zwei Zuständen, ein Schieberegler für Werte innerhalb eines passenden Bereichs (Lautstärke, Helligkeiten, Nachtstunden) und eine Schaltfläche mit dem aktuellen Wert für alles andere. Drücken Sie auf eine Werteschaltfläche, um eine Bildschirmtastatur zu öffnen oder eine Option durch die verfügbaren Werte zu schalten. Ein Abschnitt, dessen Zeilen nicht auf den Bildschirm passen, wird in Seiten mit eigenen logischen Gruppen aufgeteilt, die über die Pfeile in der unteren Leiste durchgeblättert werden; es gibt kein Scrollen.
 

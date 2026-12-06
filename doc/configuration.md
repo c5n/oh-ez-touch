@@ -89,7 +89,7 @@ applies, **Test** on the Audio page) is in a bar along the bottom.
 | &nbsp;&nbsp;Device (pencil symbol) | The hostname. It is also the name of the setup access point. **PINs** in the bottom bar sets, changes and removes the two PINs. |
 | &nbsp;&nbsp;Touch (keyboard symbol) | The four touchscreen calibration numbers, and a **Calibrate** button. See [Calibrating the touchscreen](#calibrating-the-touchscreen). |
 | &nbsp;&nbsp;Time (sync symbol) | The NTP host, the GMT offset and daylight saving. |
-| Info (list symbol) | The system information, one topic per page -- the firmware, the network addresses, the radio link, the sensors and relays -- turned by the arrows in the bottom bar. |
+| Info (list symbol) | The system information, one topic per page -- the firmware, the network addresses, the radio link, the sensors and relays, the [BLE beacons in range](ble.md#on-the-panel) -- turned by the arrows in the bottom bar. |
 
 Every setting is a row with the name on the left and the value's control
 beside it: an on/off switch for the two-state settings, a slider for values

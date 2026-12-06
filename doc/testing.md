@@ -60,7 +60,8 @@ sink, so both can be tested on the host.
   truncated at every possible length. It found two bugs in its own fixtures
   and one in the URL character ranges on the first run. It also checks the
   ESPresense output: the id spelling, the JSON of a report, the escaping of a
-  name and the refusal of a buffer that is too small.
+  name and the refusal of a buffer that is too small. The label of the
+  Systeminfo page is checked for each kind, with and without a name.
 - **test_testif_parse**: the request tokenizer in `main/testif/testif_parse.c`.
   It reads datagrams composed outside the process. The cases that matter are
   the ones a hand-typed `nc -u` line produces: a trailing newline, a doubled

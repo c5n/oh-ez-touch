@@ -48,6 +48,65 @@ const char *ble_beacon_kind_name(enum ble_beacon_kind_e kind)
     return kind_names[kind];
 }
 
+void ble_beacon_label(const struct ble_beacon_s *b, const char *address, char *out, size_t size)
+{
+    char text[BLE_BEACON_ID_SIZE + 4];
+
+    text[0] = '\0';
+
+    if (b->name[0] != '\0')
+    {
+        snprintf(text, sizeof(text), "%s", b->name);
+    }
+    else if (b->kind == BLE_BEACON_IBEACON)
+    {
+        /* "<uuid>-<major>-<minor>": the last two dashes are the ones in
+         * front of the numbers, whatever the UUID has. */
+        const char *minor = strrchr(b->id, '-');
+        const char *major = NULL;
+
+        for (const char *p = b->id; minor != NULL && p < minor; p++)
+            if (*p == '-')
+                major = p;
+
+        if (major != NULL && major - b->id >= 8)
+            snprintf(text, sizeof(text), "%.8s %.*s/%s", b->id, (int)(minor - major - 1),
+                     major + 1, minor + 1);
+        else
+            snprintf(text, sizeof(text), "%s", b->id);
+    }
+    else if (b->kind == BLE_BEACON_EDDYSTONE_UID)
+    {
+        const char *instance = strrchr(b->id, '-');
+
+        snprintf(text, sizeof(text), "%s", (instance != NULL) ? instance + 1 : b->id);
+    }
+    else if (b->kind == BLE_BEACON_EDDYSTONE_URL)
+    {
+        snprintf(text, sizeof(text), "%s", b->id);
+    }
+
+    if (text[0] == '\0' && address != NULL)
+    {
+        /* "a4c138112233" as a4:c1:38:11:22:33; anything else as it is. */
+        if (strlen(address) == 12)
+            snprintf(text, sizeof(text), "%.2s:%.2s:%.2s:%.2s:%.2s:%.2s", address, address + 2,
+                     address + 4, address + 6, address + 8, address + 10);
+        else
+            snprintf(text, sizeof(text), "%s", address);
+    }
+
+    size_t n = 0;
+
+    if (size == 0)
+        return;
+
+    for (const char *p = text; *p != '\0' && n + 1 < size; p++)
+        out[n++] = (*p >= 0x20 && *p <= 0x7E) ? *p : '?';
+
+    out[n] = '\0';
+}
+
 /* ------------------------------------------------------------------ pieces */
 
 static uint16_t be16(const uint8_t *p)

@@ -699,6 +699,92 @@ static void test_kind_names_are_all_present(void)
     TEST_ASSERT_EQUAL_STRING("device", ble_beacon_kind_name((enum ble_beacon_kind_e)99));
 }
 
+/* ------------------------------------------------- the panel's own label */
+
+static void test_label_is_the_name_when_there_is_one(void)
+{
+    struct ble_beacon_s b = {};
+    char label[BLE_BEACON_LABEL_SIZE];
+
+    b.kind = BLE_BEACON_IBEACON;
+    strcpy(b.id, "f7826da6-4fa2-4e98-8024-bc5b71e0893e-100-2");
+    strcpy(b.name, "Keys");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("Keys", label);
+
+    /* Bytes the fonts have no glyph for: a name in UTF-8, a control code. */
+    strcpy(b.name, "K\xc3\xbc" "che\x07" "1");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("K??che?1", label);
+}
+
+static void test_label_of_a_beacon_without_a_name(void)
+{
+    struct ble_beacon_s b = {};
+    char label[BLE_BEACON_LABEL_SIZE];
+
+    /* The UUID is the site's; major and minor are the tag. */
+    b.kind = BLE_BEACON_IBEACON;
+    strcpy(b.id, "f7826da6-4fa2-4e98-8024-bc5b71e0893e-100-2");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("f7826da6 100/2", label);
+
+    strcpy(b.id, "f7826da6-4fa2-4e98-8024-bc5b71e0893e-65535-65535");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("f7826da6 65535/65535", label);
+
+    /* An id that is not what the parser writes is shown as it is. */
+    strcpy(b.id, "odd");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("odd", label);
+
+    b.kind = BLE_BEACON_EDDYSTONE_UID;
+    strcpy(b.id, "00112233445566778899-aabbccddeeff");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("aabbccddeeff", label);
+
+    b.kind = BLE_BEACON_EDDYSTONE_URL;
+    strcpy(b.id, "https://example.com/");
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("https://example.com/", label);
+
+    /* A beacon whose id never arrived falls back to the address. */
+    b.id[0] = '\0';
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("a4:c1:38:11:22:33", label);
+}
+
+static void test_label_of_a_plain_device_is_its_address(void)
+{
+    struct ble_beacon_s b = {};
+    char label[BLE_BEACON_LABEL_SIZE];
+
+    ble_beacon_label(&b, "a4c138112233", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("a4:c1:38:11:22:33", label);
+
+    ble_beacon_label(&b, "short", label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("short", label);
+
+    ble_beacon_label(&b, NULL, label, sizeof(label));
+    TEST_ASSERT_EQUAL_STRING("", label);
+}
+
+static void test_label_truncates_and_terminates(void)
+{
+    struct ble_beacon_s b = {};
+    char label[12];
+
+    b.kind = BLE_BEACON_EDDYSTONE_URL;
+    strcpy(b.id, "https://example.com/a/long/path/to/somewhere");
+    memset(label, 'x', sizeof(label));
+    ble_beacon_label(&b, NULL, label, 8);
+    TEST_ASSERT_EQUAL_STRING("https:/", label);
+    TEST_ASSERT_EQUAL('x', label[8]);
+
+    ble_beacon_label(&b, NULL, label, 0);
+    TEST_ASSERT_EQUAL_STRING("https:/", label);
+}
+
 void test_ble_beacon_run(void)
 {
     RUN_TEST(test_ibeacon);
@@ -740,4 +826,8 @@ void test_ble_beacon_run(void)
     RUN_TEST(test_espresense_json_escapes_the_name);
     RUN_TEST(test_espresense_json_refuses_what_does_not_fit);
     RUN_TEST(test_kind_names_are_all_present);
+    RUN_TEST(test_label_is_the_name_when_there_is_one);
+    RUN_TEST(test_label_of_a_beacon_without_a_name);
+    RUN_TEST(test_label_of_a_plain_device_is_its_address);
+    RUN_TEST(test_label_truncates_and_terminates);
 }

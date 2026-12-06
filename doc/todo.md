@@ -182,8 +182,9 @@
       [Updates from Home Assistant](update.md#updates-from-home-assistant).
 - [x] ble: Scan for BLE beacons and publish them over MQTT. See
       [Bluetooth LE beacons](ble.md).
-- [ ] ble: Show the beacons in range on the panel. The table is there;
-      nothing draws it yet.
+- [x] ble: Show the beacons in range on the panel: the `Beacons` page of
+      the Systeminfo screen. See [On the panel](ble.md#on-the-panel). Seen
+      in the simulator with the fixture advertisements only.
 - [ ] ble: The BLE scan runs on an ArduiTouch (active scan, every 30 s), but
       no tag was in range: `ble/count` stayed 0. The parsers are checked
       against the format specifications, not against a real tag.

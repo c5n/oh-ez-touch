@@ -62,7 +62,7 @@
 - [x] mqtt: Discovery nach dem Vorbild von Home Assistant, damit Topics nicht von Hand verbunden werden müssen. Siehe [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery).
 - [x] mqtt, ota: Ein Firmware-Update aus Home Assistant installieren: eine `update`-Entität pro Bedienfeld, gespeist von einer Release-Ankündigung über MQTT. Siehe [Updates aus Home Assistant](update_de.md#updates-aus-home-assistant).
 - [x] ble: BLE-Beacons erfassen und über MQTT veröffentlichen. Siehe [Bluetooth-LE-Beacons](ble_de.md).
-- [ ] ble: Beacons in Reichweite auf dem Panel anzeigen. Die Tabelle ist vorhanden, aber es wird noch nichts gezeichnet.
+- [x] ble: Beacons in Reichweite auf dem Panel anzeigen: die Seite `Beacons` des Systeminfo-Bildschirms. Siehe [Auf dem Panel](ble_de.md#auf-dem-panel). Nur im Simulator mit den Fixture-Ankündigungen gesehen.
 - [ ] ble: Der BLE-Scan läuft auf einem ArduiTouch (aktiver Scan, alle 30 s), aber kein Tag war in Reichweite: `ble/count` blieb 0. Die Parser sind anhand der Formatspezifikationen geprüft, nicht anhand eines echten Tags.
 - [x] mqttviz: Die Topologieansicht neben der Mesh-Ansicht hinzufügen: Access Points aus den BSSID-Topics der Panels, anheftbare Positionen, Beacon-Platzierung anhand des Distanz-Topics und eine Effektebene mit einem FX-Schalter. Siehe [Der MQTT-Visualizer](mqttviz_de.md) und [die Notiz](mqttviz-notes_de.md).
 - [x] mqttviz: Ganze Anordnungen als benannte Layouts speichern und mit einem Klick wiederherstellen; daneben eine Sicherungsdatei für den Zustand anlegen, die festhält, was durch eine Wiederherstellung ersetzt wurde. Siehe [Benannte Anordnungen](mqttviz_de.md#die-seite).

@@ -11,6 +11,7 @@
  * ble_scan.cpp.
  */
 
+#include "ble_beacon.hpp"
 #include "config/config.hpp"
 
 /**
@@ -37,5 +38,28 @@ void ble_scan_loop(Config &config);
  * configuration says -- the status row's glyph asks this rather than the
  * setting so it never claims a radio that is not there. */
 bool ble_scan_active(void);
+
+/** One advertiser in range, for the Systeminfo page. */
+struct ble_scan_seen_s
+{
+    enum ble_beacon_kind_e kind;
+    char   label[BLE_BEACON_LABEL_SIZE]; /* see ble_beacon_label() */
+    int8_t rssi;                         /* the last window's average, dBm */
+    float  distance_m;                   /* negative: no calibrated power, so none */
+};
+
+/**
+ * The advertisers in the table that a whole window has heard, the most
+ * interesting first: beacons before plain devices, the stronger signal
+ * before the weaker -- the order the table itself evicts by, reversed.
+ *
+ * All of them, whatever "publish all devices" says: the setting decides what
+ * goes to the broker, and this is the panel's own answer to "what can you
+ * hear". Call it on the task that runs ble_scan_loop().
+ *
+ * @param total receives how many there are, which may be more than `max`.
+ * @return how many were written to `out`.
+ */
+unsigned ble_scan_seen(struct ble_scan_seen_s *out, unsigned max, unsigned *total);
 
 #endif // BLE_SCAN_HPP
