@@ -35,6 +35,9 @@
     {(nm), (lbl), NULL, NULL, (jp), (jk), (dv), 0, OFF(fld), 0, 0, SETTINGS_TEXT, SZ(fld), 0, (fl), 0}
 #define SINT(nm, lbl, un, fld, jp, jk, dv, lo, hi) \
     {(nm), (lbl), (un), NULL, (jp), (jk), NULL, (dv), OFF(fld), (lo), (hi), SETTINGS_INT, 0, 0, 0, 0}
+/* SINT with flags, for the one number that is read at boot. */
+#define SINTF(nm, lbl, un, fld, jp, jk, dv, lo, hi, fl) \
+    {(nm), (lbl), (un), NULL, (jp), (jk), NULL, (dv), OFF(fld), (lo), (hi), SETTINGS_INT, 0, 0, (fl), 0}
 #define UINT(nm, lbl, un, fld, jp, jk, dv, lo, hi) \
     {(nm), (lbl), (un), NULL, (jp), (jk), NULL, (dv), OFF(fld), (lo), (hi), SETTINGS_UINT, 0, 0, 0, 0}
 #define ULNG(nm, lbl, un, fld, jp, jk, dv, lo, hi) \
@@ -268,6 +271,16 @@ const struct config_field_s config_fields[] = {
         SETTINGS_F_RESTART),
     SINT("bme_interval", "Update interval", "s", sensors.bme280.interval,
          "sensors/bme280", "interval", 180, 1, 86400),
+    /* The pin has no default worth the name: which GPIO is free depends on
+     * the board and on what else is wired to it, so it starts at 0, which
+     * the port refuses, and the sensor stays off until somebody names one.
+     * Both read at boot, when the bus is searched. */
+    CHK("ds_use", "Use DS18B20 sensors", sensors.ds18b20.use, "sensors/ds18b20", "use", 0,
+        SETTINGS_F_RESTART),
+    SINTF("ds_pin", "Data pin (GPIO)", NULL, sensors.ds18b20.pin, "sensors/ds18b20", "pin", 0,
+          0, 33, SETTINGS_F_RESTART),
+    SINT("ds_interval", "Update interval", "s", sensors.ds18b20.interval,
+         "sensors/ds18b20", "interval", 60, 5, 86400),
 
     /* On the Sensors page rather than one of its own: a beacon scanner is a
      * presence sensor, which is what that page is for. */

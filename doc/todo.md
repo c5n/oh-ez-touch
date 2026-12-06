@@ -151,7 +151,12 @@
 - [ ] control: The beeper has been measured in the numbers it hands the pin,
       but it has not been heard on hardware. Nothing models the transducer.
       See [The beeper](beeper.md).
-- [ ] sensors: Support DS18B20 onewire sensors.
+- [x] sensors: Support DS18B20 onewire sensors. Up to four on one bus, on a
+      GPIO chosen in the settings, each published under its ROM code. See
+      [DS18B20 sensors](configuration.md#ds18b20-sensors).
+- [ ] sensors: The DS18B20 code has run against simulated sensors only. The
+      bit timing in `main/port/esp32/port_onewire.c` has not been on a pin:
+      check it with a sensor and a logic analyser, with WiFi and BLE on.
 - [x] peripherals: Drive the Lanbon L8's three relays and three mood LEDs
       over MQTT. See [Relays and LEDs](mqtt.md#relays-and-leds).
 - [ ] peripherals: The relays and the LEDs have not been run on hardware. The

@@ -175,6 +175,10 @@ static void test_no_file_gives_the_built_in_defaults(void)
     TEST_ASSERT_EQUAL_INT(8080, config.item.openhab.port);
     TEST_ASSERT_FALSE(config.item.sensors.bme280.use);
     TEST_ASSERT_EQUAL_INT(180, config.item.sensors.bme280.interval);
+    /* Not in the shipped file's older copies: off, and no pin chosen. */
+    TEST_ASSERT_FALSE(config.item.sensors.ds18b20.use);
+    TEST_ASSERT_EQUAL_INT(0, config.item.sensors.ds18b20.pin);
+    TEST_ASSERT_EQUAL_INT(60, config.item.sensors.ds18b20.interval);
     TEST_ASSERT_EQUAL_INT(-90, config.item.ble.rssi_min);
     TEST_ASSERT_FALSE(config.item.ble.active);
 }
@@ -531,7 +535,10 @@ static void test_a_pre_0_90_file_is_migrated(void)
 
     read_file(buf, sizeof(buf));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"theme\":\"Classic\""));
-    TEST_ASSERT_NOT_NULL(strstr(buf, "\"sensors\":{\"bme280\":{\"use\":true,\"interval\":60}}"));
+    /* The DS18B20 section is younger than this file and comes out with its
+     * defaults. */
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"sensors\":{\"bme280\":{\"use\":true,\"interval\":60},"
+                                     "\"ds18b20\":{\"use\":false,\"pin\":0,\"interval\":60}}"));
 
     memset(&config.item, 0, sizeof(config.item));
     TEST_ASSERT_TRUE(config.loadConfig(TEST_CONFIG_FILE));

@@ -50,7 +50,8 @@
 - [ ] main: Die Firmware läuft auf einem ArduiTouch mit WLAN, openHAB, MQTT, BLE-Scan und BME280, und ein 10-minütiger Dauertest lief durch (2026-11-08). Noch nicht gemessen: die Touch-Genauigkeit, die Helligkeitsstufen der Hintergrundbeleuchtung und die BME280-Werte gegen eine Referenz. Die anderen Boards haben sie noch nicht ausgeführt.
 - [x] control, ui: Dem Signalgeber Melodien, Hüllkurven und Effekte geben und den Akkordmixer hinter einem Kconfig-Schalter belassen. Siehe [Der Signalgeber](beeper_de.md).
 - [ ] control: Der Signalgeber wurde anhand der Zahlen vermessen, die er an den Pin ausgibt, aber noch nicht auf Hardware angehört. Der Schallwandler wird nicht modelliert. Siehe [Der Signalgeber](beeper_de.md).
-- [ ] sensors: DS18B20-One-Wire-Sensoren unterstützen.
+- [x] sensors: DS18B20-One-Wire-Sensoren unterstützen. Bis zu vier an einem Bus, an einem in den Einstellungen gewählten GPIO, jeder unter seinem ROM-Code veröffentlicht. Siehe [DS18B20-Sensoren](configuration_de.md#ds18b20-sensoren).
+- [ ] sensors: Der DS18B20-Code lief nur gegen simulierte Sensoren. Das Bit-Timing in `main/port/esp32/port_onewire.c` war noch auf keinem Pin: mit einem Sensor und einem Logikanalysator prüfen, bei eingeschaltetem WLAN und BLE.
 - [x] peripherals: Die drei Relais und drei Stimmungs-LEDs des Lanbon L8 über MQTT steuern. Siehe [Relais und LEDs](mqtt_de.md#relais-und-leds).
 - [ ] peripherals: Relais und LEDs wurden noch nicht auf Hardware betrieben. Die Pin-Tabelle zeigt die openHASP- und ESPHome-Zuordnung für den L8-HS, keine Messung.
 - [x] mqtt: Einen MQTT-Client hinzufügen. Siehe [MQTT](mqtt_de.md).

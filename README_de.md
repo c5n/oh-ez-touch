@@ -25,6 +25,7 @@ stattdessen ein Dashboard von [Home Assistant](https://www.home-assistant.io/)
 - MQTT-Client: Status, Sensoren, Fernkonfiguration, Töne, Home-Assistant-Discovery
 - Bluetooth-LE-Beaconscanner (iBeacon, Eddystone)
 - Unterstützung für den Temperatur-, Feuchtigkeits- und Drucksensor BME280
+- DS18B20-Temperatursensoren an einem 1-Wire-Bus
 - Relais- und LED-Ausgänge auf unterstützten Boards
 - Firmware-Updates über WLAN, für einzelne Geräte oder ganze Geräteflotten, oder aus Home Assistant
 - Desktop-Simulator für die Entwicklung ohne Hardware

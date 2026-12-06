@@ -72,6 +72,7 @@ Ein TLS-Handshake braucht viel mehr Heap als die unverschlüsselte Verbindung, u
 | `sensor/temperature` | bei jeder Messung | Grad Celsius |
 | `sensor/humidity` | bei jeder Messung | Prozent relative Luftfeuchtigkeit |
 | `sensor/pressure` | bei jeder Messung | hPa |
+| `sensor/ds18b20/<code>` | bei jeder Messung | °C, drei Nachkommastellen. Ein Topic je DS18B20-Sensor, benannt nach seinem ROM-Code. Siehe [DS18B20-Sensoren](configuration_de.md#ds18b20-sensoren). |
 | `config/<setting>` | bei Verbindung und nach jedem Speichern | Ein Topic pro Einstellung |
 | `relay/<n>` | bei Änderung und bei Verbindung | `ON` oder `OFF`. Nur auf Boards mit Relais. |
 | `led/<name>` | bei Änderung und bei Verbindung | `0` bis `100`. Nur auf Boards mit LEDs. |
@@ -84,7 +85,7 @@ Ein TLS-Handshake braucht viel mehr Heap als die unverschlüsselte Verbindung, u
 
 Alles wird mit QoS 0 veröffentlicht. Alles wird beibehalten, sofern **Veröffentlichte Werte beibehalten** nicht deaktiviert ist. Jedes Topic enthält den aktuellen Wert eines Zustands. Ein Subscriber, der eine Aktualisierung verpasst hat, benötigt den neuesten Wert, nicht den verpassten. Dafür dient Retain. Das Topic `status` wird immer beibehalten, unabhängig von der Einstellung. Sein Last Will `offline` ist beibehalten. Ein nicht beibehaltenes `online` würde daher für jeden später verbundenen Subscriber `offline` auf dem Broker stehen lassen.
 
-Für die Sensortopics muss **BME280-Sensor verwenden** aktiviert sein. Nur dorthin werden die Messwerte gesendet. Die Relais- und LED-Topics setzen die entsprechende Hardware voraus. Siehe [Relais und LEDs](#relais-und-leds).
+Für die Sensortopics muss **BME280-Sensor verwenden** oder **DS18B20-Sensoren verwenden** aktiviert sein. Nur dorthin werden die Messwerte gesendet. Die Relais- und LED-Topics setzen die entsprechende Hardware voraus. Siehe [Relais und LEDs](#relais-und-leds).
 
 ## Hintergrundbeleuchtung und Interaktion
 
@@ -215,6 +216,7 @@ Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/confi
 | Entität | Komponente | Topics | Vorhanden, wenn |
 | --- | --- | --- | --- |
 | Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **BME280-Sensor verwenden** an ist |
+| DS18B20 `<letzte vier Stellen des Codes>` | `sensor` | `sensor/ds18b20/<code>` | je beim Start gefundenem DS18B20-Sensor |
 | BLE devices | `sensor` | `ble/count` | **Nach BLE-Beacons suchen** an ist |
 | Wi-Fi signal | `sensor` (Diagnose) | `system/rssi` | das Bedienfeld ein Funkmodul hat |
 | Free heap | `sensor` (Diagnose) | `system/heap` | immer |

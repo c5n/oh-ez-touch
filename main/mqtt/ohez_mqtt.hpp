@@ -77,6 +77,12 @@ void ohez_mqtt_request_ca_reload(void);
  */
 void ohez_mqtt_publish_bme280(float temperature_c, float humidity_pct, float pressure_hpa);
 
+/**
+ * One fresh reading of the DS18B20 with ROM code `id` (sixteen hex digits),
+ * to `sensor/ds18b20/<id>`. Silently does nothing without a connection.
+ */
+void ohez_mqtt_publish_ds18b20(const char *id, float temperature_c);
+
 /** Whether there is a broker connection right now.
  *
  * For a caller that keeps state about what it has already published and has to

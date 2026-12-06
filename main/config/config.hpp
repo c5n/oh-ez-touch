@@ -264,6 +264,15 @@ public:
                 bool use;
                 int interval;
             } bme280;
+            struct
+            {
+                bool use;
+                /* The GPIO the 1-Wire bus is on. A setting rather than a
+                 * board constant: the sensor is something somebody wires to
+                 * whichever pin the board has left. 0 is "not chosen". */
+                int pin;
+                int interval;
+            } ds18b20;
         } sensors;
     } item;
 

@@ -33,6 +33,7 @@
 #include "control/beeper_control.hpp"
 #include "peripherals/relay.hpp"
 #include "peripherals/sensor_bme280.hpp"
+#include "peripherals/sensor_ds18b20.hpp"
 #include "peripherals/sensor_main.hpp"
 #include "ui_beep.hpp"
 #include "ui_calibration.hpp"
@@ -2640,7 +2641,7 @@ static void info_wifi_page(lv_obj_t *rows)
 static void info_sensors_page(lv_obj_t *rows)
 {
     char    buffer[64];
-    int32_t labels = info_label_width("BME280:");
+    int32_t labels = info_label_width(sensor_main_ds18b20_active() ? "DS18B20:" : "BME280:");
 
     if (sensor_main_bme280_active() == true)
     {
@@ -2670,6 +2671,38 @@ static void info_sensors_page(lv_obj_t *rows)
     }
     else
         info_row(rows, labels, "BME280:", "off");
+
+    /* The DS18B20s: one row for all of them, and only when they are in use
+     * -- the page has room for four rows and a gap, and "off" for a sensor
+     * most panels will never have is a row spent on nothing. The readings
+     * are the last round's: a conversion takes 750 ms, which a page being
+     * built does not have. */
+    if (sensor_main_ds18b20_active() == true)
+    {
+        size_t at = 0;
+
+        buffer[0] = '\0';
+
+        for (unsigned i = 0; i < sensor_ds18b20_count() && at < sizeof(buffer); i++)
+        {
+            float temperature_c = 0.0f;
+            int   n;
+
+            if (sensor_ds18b20_last(i, &temperature_c) == true)
+                n = snprintf(buffer + at, sizeof(buffer) - at, "%s%.1f", (i != 0) ? "  " : "",
+                             temperature_c);
+            else
+                n = snprintf(buffer + at, sizeof(buffer) - at, "%s--", (i != 0) ? "  " : "");
+
+            if (n > 0)
+                at += (size_t)n;
+        }
+
+        if (at < sizeof(buffer))
+            snprintf(buffer + at, sizeof(buffer) - at, " °C");
+
+        info_row(rows, labels, "DS18B20:", buffer);
+    }
 
     info_gap(rows);
 

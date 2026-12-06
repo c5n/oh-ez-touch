@@ -98,6 +98,7 @@ fail; the serial console then shows `transport error`.
 | `sensor/temperature` | on each reading | Degrees Celsius |
 | `sensor/humidity` | on each reading | Percent relative humidity |
 | `sensor/pressure` | on each reading | hPa |
+| `sensor/ds18b20/<code>` | on each reading | °C, three decimals. One topic per DS18B20 sensor, named after its ROM code. See [DS18B20 sensors](configuration.md#ds18b20-sensors). |
 | `config/<setting>` | on connect, and after every save | One topic per setting |
 | `relay/<n>` | on change, and on connect | `ON` or `OFF`. Only on a board with relays. |
 | `led/<name>` | on change, and on connect | `0` to `100`. Only on a board with LEDs. |
@@ -116,8 +117,8 @@ retained, whatever the setting says. Its last will `offline` is retained,
 so an unretained `online` would leave `offline` on the broker for every
 subscriber that connects later.
 
-The sensor topics need **Use BME280 sensor** turned on. They are the only
-place a reading goes. The relay and LED topics need a board that has the
+The sensor topics need **Use BME280 sensor** or **Use DS18B20 sensors**
+turned on. They are the only place a reading goes. The relay and LED topics need a board that has the
 hardware. See [Relays and LEDs](#relays-and-leds).
 
 ## Backlight and interaction
@@ -325,6 +326,7 @@ other than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
 | Entity | Component | Topics | Present when |
 | --- | --- | --- | --- |
 | Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **Use BME280 sensor** is on |
+| DS18B20 `<last four digits of the code>` | `sensor` | `sensor/ds18b20/<code>` | per DS18B20 sensor found at startup |
 | BLE devices | `sensor` | `ble/count` | **Scan for BLE beacons** is on |
 | Wi-Fi signal | `sensor` (diagnostic) | `system/rssi` | the panel has a radio |
 | Free heap | `sensor` (diagnostic) | `system/heap` | always |

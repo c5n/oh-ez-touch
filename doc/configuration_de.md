@@ -47,7 +47,7 @@ Drücken Sie auf die obere Leiste, um den Einstellungsbildschirm zu öffnen. In 
 | &nbsp;&nbsp;WLAN | Netzwerk und Passwort sowie eine Schaltfläche **Suchen**, die die Zugangspunkte in Reichweite mit ihrer Signalstärke auflistet. Drücken Sie auf einen Eintrag, um dessen Namen zu übernehmen. Beim Verlassen der Seite werden die Zugangsdaten gespeichert und die Verbindung wird erneut hergestellt. |
 | &nbsp;&nbsp;openHAB (Haussymbol) | Zwei Listen: die openHAB-Server im Netzwerk und die Sitemaps des ausgewählten Servers. Drücken Sie auf einen Eintrag, um ihn auszuwählen. **Suchen** fragt erneut ab. **Manuell** öffnet eine Seite mit Feldern für Host, Port und Sitemap. |
 | &nbsp;&nbsp;MQTT (Uploadsymbol) | Broker, Port, Zugangsdaten und zu veröffentlichende Daten. Siehe [MQTT](mqtt_de.md). |
-| &nbsp;&nbsp;Sensoren (Standortsymbol) | BME280-Zeilen und BLE-Beacon-Scanner. |
+| &nbsp;&nbsp;Sensoren (Standortsymbol) | BME280-Zeilen, DS18B20-Zeilen und BLE-Beacon-Scanner. |
 | &nbsp;&nbsp;Gerät (Stiftsymbol) | Der Hostname. Er ist auch der Name des Einrichtungszugangspunkts. Über **PINs** in der unteren Leiste können die beiden PINs eingerichtet, geändert und entfernt werden. |
 | &nbsp;&nbsp;Touch (Tastatursymbol) | Die vier Touchscreen-Kalibrierungswerte und eine Schaltfläche **Kalibrieren**. Siehe [Touchscreen kalibrieren](#touchscreen-kalibrieren). |
 | &nbsp;&nbsp;Uhrzeit (Sync-Symbol) | NTP-Host, GMT-Versatz und Sommerzeit. |
@@ -57,7 +57,7 @@ Jede Einstellung ist eine Zeile mit dem Namen links und der Bedienelement danebe
 
 **Beim Verlassen einer Seite wird sie gespeichert.** Es gibt keine Speichern-Schaltfläche: Ein geänderter Wert wird gespeichert und, sofern möglich, sofort angewendet, wenn Sie die Seite verlassen -- über die Zurück-Leiste, durch Öffnen eines anderen Abschnitts oder durch Schließen des Bildschirms.
 
-Wenn eine geänderte Einstellung zu den wenigen gehört, die erst beim Start gelesen werden (Hostname, BME280 und BLE ein/aus, Ausrichtung), fragt das Bedienfeld nach dem Verlassen der Seite, ob es neu gestartet werden soll.
+Wenn eine geänderte Einstellung zu den wenigen gehört, die erst beim Start gelesen werden (Hostname, BME280, DS18B20 und BLE ein/aus, DS18B20-Pin, Ausrichtung), fragt das Bedienfeld nach dem Verlassen der Seite, ob es neu gestartet werden soll.
 
 ## PINs
 
@@ -348,8 +348,31 @@ Die MQTT-Einstellungen werden sofort nach dem Speichern wirksam. Der Client verb
 | --- | --- | --- |
 | BME280-Sensor verwenden `*` | off | Den optionalen BME280 auslesen und die Werte über MQTT veröffentlichen. |
 | Aktualisierungsintervall | 180 | Sekunden zwischen zwei Messungen. |
+| DS18B20-Sensoren verwenden `*` | off | DS18B20-Temperatursensoren an einem 1-Wire-Bus auslesen und die Werte über MQTT veröffentlichen. Siehe [DS18B20-Sensoren](#ds18b20-sensoren). |
+| Datenpin (GPIO) `*` | 0 | Der GPIO, an dem der 1-Wire-Bus angeschlossen ist. 0 bedeutet, dass kein Pin gewählt ist. |
+| Aktualisierungsintervall | 60 | Sekunden zwischen zwei Messungen der DS18B20-Sensoren, mindestens 5. |
 
 Ein Messwert wird an den Broker und sonst nirgendwo gesendet. Siehe [Veröffentlichte Topics](mqtt_de.md#veröffentlichte-topics). Eine openHAB-Installation, die die Messwerte benötigt, abonniert die drei Topics über ihr eigenes MQTT-Binding.
+
+#### DS18B20-Sensoren
+
+Das Panel liest bis zu vier DS18B20-Temperatursensoren an einem 1-Wire-Bus. Der DS1822 funktioniert genauso. Jeder Sensor braucht drei Verbindungen:
+
+| Pin des Sensors | Verbinden mit |
+| --- | --- |
+| GND | GND |
+| VDD | 3V3 |
+| DQ (Daten) | dem GPIO aus **Datenpin (GPIO)** und über einen 4,7-kΩ-Widerstand mit 3V3 |
+
+Alle Sensoren teilen sich diese drei Leitungen. Ein Widerstand genügt für den ganzen Bus. Ein Sensor ohne eigenen VDD-Anschluss („parasitäre Speisung“) wird nicht unterstützt.
+
+Wählen Sie einen Pin, den Ihr Board nicht verwendet. Das Panel lehnt GPIO 0, 1, 3, 6 bis 11 und jeden Pin über 33 ab. Auf einem ArduiTouch sind die beiden I2C-Pins 33 und 32 frei, wenn kein BME280 angeschlossen ist, auf einem Cheap Yellow Display die Pins 27 und 22 der P3-Stiftleiste. Auf einem Lanbon L8 gehören die I2C-Pins zum Touch-Controller und können nicht verwendet werden.
+
+Das Panel durchsucht den Bus einmal beim Start und gibt die gefundenen Sensoren auf der seriellen Konsole aus. Starten Sie das Panel neu, nachdem Sie einen Sensor hinzugefügt oder entfernt haben. Jeder Sensor hat einen 64-Bit-ROM-Code, der sich nie ändert. Das Panel benennt das MQTT-Topic des Sensors nach diesem Code: `sensor/ds18b20/<code>`, zum Beispiel `sensor/ds18b20/28ff641e0f2c3a91`. In einem Home-Assistant-Build wird jeder Sensor außerdem zu einer Entität. Die Seite `Sensors` der Systeminformationen zeigt die letzten Messwerte.
+
+Ein Messwert mit falscher Prüfsumme wird nicht veröffentlicht. Dasselbe gilt für einen Messwert von genau 85 °C: Diesen Wert meldet ein Sensor nach einem Spannungsausfall vor seiner ersten Messung.
+
+Der 1-Wire-Code wurde nur gegen simulierte Sensoren getestet, nicht auf Hardware.
 
 ### Bluetooth-LE-Beacons
 

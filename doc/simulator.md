@@ -198,6 +198,15 @@ than one that does nothing.
 light sensor with that reading, as on the Cheap Yellow Display. See
 [Messages and presence](notify-presence.md#light-sensor).
 
+`OHEZ_DS18B20=<temperature>[,<temperature>...]` puts up to four simulated
+DS18B20 sensors with these readings on a 1-Wire bus. The sensors answer the
+ROM search and the read commands bit by bit, like real ones. **Use DS18B20
+sensors** must be on in the settings; the data pin can be any number.
+
+```bash
+OHEZ_DS18B20=21.5,-3.25 ./build/linux/oh-ez-touch.elf
+```
+
 `OHEZ_OUTPUTS=1` gives the simulator three relays and a three-channel mood
 light. They exist only as log lines. This is enough to exercise the MQTT
 topics against a real broker on a desktop.

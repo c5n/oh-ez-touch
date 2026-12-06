@@ -132,6 +132,16 @@ sink, so both can be tested on the host.
   fail or decode without leaving anything allocated; the sanitizer build
   checks that they read nothing outside their buffers.
   `make_picture_fixtures.py` writes the progressive and PNG fixtures.
+- **test_ds18b20**: the DS18B20 protocol in `main/peripherals/ds18b20.c`.
+  The other end of the bus is the simulated one in
+  `main/port/linux/port_onewire.c`: sensors that take part in a ROM search bit
+  by bit and hand over a scratchpad. One sensor and four are found, each
+  reads its own temperature from -55 to 125 °C, and a second search finds
+  them in the same order. A bus with eight sensors gives the first four. A
+  device of another family is left out. A scratchpad with a wrong checksum,
+  the 85 °C of a sensor that has not measured yet and a sensor that was
+  unplugged are no readings. The timing of the bit slots is the device
+  port's and is not tested here.
 - **test_ha_model**: the Home Assistant connector's parts without a socket,
   in `main/homeassistant/`. The WebSocket frame header of `ha_ws.c`: the
   three length forms, a fragmented frame, and the headers the client

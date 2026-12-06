@@ -39,6 +39,7 @@
  *   <prefix>/sensor/temperature      the BME280, in C, %rH and hPa
  *   <prefix>/sensor/humidity
  *   <prefix>/sensor/pressure
+ *   <prefix>/sensor/ds18b20/<rom>    a DS18B20, in C, one topic per sensor
  *   <prefix>/sensor/light            raw ADC, CYD only, Home Assistant build
  *   <prefix>/config/<field>          one topic per settings field
  *
@@ -813,6 +814,20 @@ void ohez_mqtt_publish_bme280(float temperature_c, float humidity_pct, float pre
 
     snprintf(value, sizeof(value), "%.3f", pressure_hpa);
     publish("sensor/pressure", value);
+}
+
+void ohez_mqtt_publish_ds18b20(const char *id, float temperature_c)
+{
+    char topic[40];
+    char value[MQTT_VALUE_MAX];
+
+    if (mqtt_client == NULL || mqtt_online == false)
+        return;
+
+    /* Three decimals for a sixteenth of a degree, as for the BME280. */
+    snprintf(topic, sizeof(topic), "sensor/ds18b20/%s", id);
+    snprintf(value, sizeof(value), "%.3f", temperature_c);
+    publish(topic, value);
 }
 
 bool ohez_mqtt_connected(void)

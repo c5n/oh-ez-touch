@@ -30,6 +30,7 @@ void test_icon_night_run(void);
 void test_icon_quantize_run(void);
 void test_icon_set_run(void);
 void test_image_decode_run(void);
+void test_ds18b20_run(void);
 void test_item_setters_run(void);
 void test_mdns_query_run(void);
 void test_multipart_run(void);
