@@ -497,7 +497,7 @@ try it on: see [the Door page](openHAB/README.md#door-a-doorbells-picture).
 | --- | --- | --- |
 | Enable MQTT | off | Connect to the broker below and publish to it. |
 | Host | mosquitto | Hostname of the MQTT broker. |
-| Port | 1883 | Port. Plain TCP only. There is no TLS support. |
+| Port | 1883 | Port. Plain TCP in a standard build. For TLS, see [TLS](mqtt.md#tls). |
 | User | | Leave empty for an anonymous broker. |
 | Password | | Sent with the user name. Never shown in clear, and never published. |
 

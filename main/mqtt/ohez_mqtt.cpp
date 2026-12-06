@@ -116,10 +116,17 @@
  * Everything else happens in ohez_mqtt_loop(), on the task that owns all three.
  * Same reasoning, and the same shape, as openhab_ui_request_theme().
  *
- * TLS is deliberately absent: CONFIG_MQTT_TRANSPORT_SSL is off, and the client
- * connects over plain TCP. Adding it means a certificate to store and a place
- * to configure it from, which is a change to the settings and not just to this
- * file.
+ * ---------------------------------------------------------------------- TLS
+ *
+ * Only in a build with CONFIG_MQTT_TRANSPORT_SSL, which the defaults switch
+ * off and sdkconfig.defaults.mqtt_tls switches on: the transport is flash,
+ * and a handshake is some 30 KB of heap that not every panel has. Such a
+ * build has two more settings. "Use TLS" selects the transport. "Verify the
+ * broker's certificate" checks the broker against the CA certificate stored
+ * as mqtt_ca.pem beside config.json, which POST /api/mqtt_ca writes; with
+ * verifying on and no certificate stored the client does not start, rather
+ * than connect to whoever answers. With verifying off the connection is
+ * encrypted and the broker is taken at its word.
  */
 
 #include "ohez_mqtt.hpp"
@@ -133,6 +140,9 @@
 #include "debug.h"
 #include "net/wlan.hpp"
 #include "port/port_net.h"
+#if CONFIG_MQTT_TRANSPORT_SSL
+#include "port/port_storage.h"
+#endif
 #if OHEZ_MQTT_DISCOVERY
 #include "port/port_light.h"
 #endif
@@ -290,6 +300,9 @@ static bool connection_differs(const struct mqtt_applied_s &a, const struct mqtt
            || strcmp(a.mqtt.password, b.mqtt.password) != 0
            || strcmp(a.mqtt.topic, b.mqtt.topic) != 0
            || strcmp(a.general.hostname, b.general.hostname) != 0
+#if CONFIG_MQTT_TRANSPORT_SSL
+           || a.mqtt.tls != b.mqtt.tls || a.mqtt.tls_verify != b.mqtt.tls_verify
+#endif
 #if OHEZ_MQTT_DISCOVERY
            /* Both decide what the client subscribes to. */
            || a.mqtt.ha_discovery != b.mqtt.ha_discovery
@@ -365,6 +378,16 @@ static volatile bool mqtt_announce_pending = false;
 /* Set by ohez_mqtt_request_reconfigure(), which is reachable from the web
  * server's task. */
 static volatile bool mqtt_reconfigure_pending = false;
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+/* Set by ohez_mqtt_request_ca_reload(), from the web server's task too. */
+static volatile bool mqtt_ca_reload_pending = false;
+
+/* The CA certificate the running client was started with, as PEM text.
+ * esp-mqtt keeps the pointer rather than a copy and reads it again at every
+ * reconnect, so this lives as long as the client does. */
+static char *mqtt_ca = NULL;
+#endif
 
 static uint64_t mqtt_system_deadline = 0;
 
@@ -1170,7 +1193,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         /* One line, not the whole esp_mqtt_error_codes_t: the client retries by
          * itself, so this is a breadcrumb for "why is nothing arriving" rather
          * than something to act on. */
-        ESP_LOGW(TAG, "transport error (type %d)", (int)event->error_handle->error_type);
+        ESP_LOGW(TAG, "transport error (type %d, TLS 0x%x)", (int)event->error_handle->error_type,
+                 (unsigned)event->error_handle->esp_tls_last_esp_err);
         break;
 
     default:
@@ -1193,10 +1217,83 @@ static void client_stop(void)
     esp_mqtt_client_stop(mqtt_client);
     esp_mqtt_client_destroy(mqtt_client);
 
+#if CONFIG_MQTT_TRANSPORT_SSL
+    /* Only now: the client's task read it until the destroy. */
+    free(mqtt_ca);
+    mqtt_ca = NULL;
+#endif
+
     mqtt_client = NULL;
     mqtt_online = false;
     mqtt_announce_pending = false;
 }
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+/* The stored CA certificate as a string, or NULL if there is none or it does
+ * not look like one. malloc()ed. */
+static char *ca_load(void)
+{
+    ssize_t size = port_storage_size(OHEZ_MQTT_CA_FILE);
+
+    if (size <= 0 || size > OHEZ_MQTT_CA_MAX)
+        return NULL;
+
+    char *pem = (char *)malloc((size_t)size + 1);
+
+    if (pem == NULL)
+        return NULL;
+
+    ssize_t got = port_storage_read(OHEZ_MQTT_CA_FILE, pem, (size_t)size);
+
+    if (got != size)
+    {
+        free(pem);
+        return NULL;
+    }
+
+    /* esp-tls takes a PEM by its terminating zero. */
+    pem[size] = '\0';
+
+    if (strstr(pem, "-----BEGIN CERTIFICATE-----") == NULL)
+    {
+        free(pem);
+        return NULL;
+    }
+
+    return pem;
+}
+
+/* False when the settings ask for a verified connection and there is nothing
+ * to verify against. */
+static bool tls_configure(const struct mqtt_applied_s &a, esp_mqtt_client_config_t *cfg)
+{
+    if (a.mqtt.tls == false)
+        return true;
+
+    cfg->broker.address.transport = MQTT_TRANSPORT_OVER_SSL;
+
+    if (a.mqtt.tls_verify == false)
+    {
+        /* No certificate given: esp-tls, built with
+         * CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY, then asks for none. */
+        ESP_LOGW(TAG, "TLS without verifying the broker's certificate");
+        return true;
+    }
+
+    mqtt_ca = ca_load();
+
+    if (mqtt_ca == NULL)
+    {
+        ESP_LOGE(TAG, "TLS: no certificate stored as %s to verify the broker with; "
+                      "not connecting", OHEZ_MQTT_CA_FILE);
+        return false;
+    }
+
+    cfg->broker.verification.certificate = mqtt_ca;
+
+    return true;
+}
+#endif
 
 /* Takes the applied snapshot rather than Config, and takes it by reference to
  * the static copy: esp-mqtt does strdup() what it is given, but the client is
@@ -1211,6 +1308,11 @@ static void client_start(const struct mqtt_applied_s &a)
     cfg.broker.address.hostname = a.mqtt.hostname;
     cfg.broker.address.port = (uint32_t)a.mqtt.port;
     cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+    if (tls_configure(a, &cfg) == false)
+        return;
+#endif
 
     /* The panel's own name, so that a broker's client list reads like the
      * installation rather than like a list of chip revisions -- esp-mqtt's
@@ -1265,6 +1367,10 @@ static void client_start(const struct mqtt_applied_s &a)
     if (mqtt_client == NULL)
     {
         ESP_LOGE(TAG, "cannot create a client");
+#if CONFIG_MQTT_TRANSPORT_SSL
+        free(mqtt_ca);
+        mqtt_ca = NULL;
+#endif
         return;
     }
 
@@ -1277,6 +1383,10 @@ static void client_start(const struct mqtt_applied_s &a)
         ESP_LOGE(TAG, "cannot start: %s", esp_err_to_name(err));
         esp_mqtt_client_destroy(mqtt_client);
         mqtt_client = NULL;
+#if CONFIG_MQTT_TRANSPORT_SSL
+        free(mqtt_ca);
+        mqtt_ca = NULL;
+#endif
         return;
     }
 
@@ -1297,6 +1407,17 @@ static void reconfigure(Config &config)
     config.unlock();
 
     bool restart = (applied_valid == false) || connection_differs(applied, wanted);
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+    /* A new certificate is a new connection, if the certificate is used. */
+    if (mqtt_ca_reload_pending == true)
+    {
+        mqtt_ca_reload_pending = false;
+
+        if (wanted.mqtt.tls == true && wanted.mqtt.tls_verify == true)
+            restart = true;
+    }
+#endif
 
 #if OHEZ_MQTT_DISCOVERY
     /* Before the client stops and the snapshot is overwritten: the configs
@@ -1490,6 +1611,14 @@ void ohez_mqtt_request_reconfigure(void)
 {
     mqtt_reconfigure_pending = true;
 }
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+void ohez_mqtt_request_ca_reload(void)
+{
+    mqtt_ca_reload_pending = true;
+    mqtt_reconfigure_pending = true;
+}
+#endif
 
 void ohez_mqtt_loop(Config &config)
 {

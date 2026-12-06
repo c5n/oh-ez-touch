@@ -175,7 +175,9 @@ OHEZ_MQTT=on OHEZ_MQTT_HOST=localhost ./build/linux/oh-ez-touch.elf
 ```
 
 `OHEZ_MQTT` takes `on` or `off`. Anything that is not `off` or `0` enables
-it.
+it. A simulator built with `sdkconfig.defaults.mqtt_tls` also takes
+`OHEZ_MQTT_TLS` and `OHEZ_MQTT_TLS_VERIFY`, both `on` or `off`. See
+[TLS](mqtt.md#tls).
 
 `OHEZ_BLE_FIXTURE=1` serves compiled-in BLE advertisements instead of
 real Bluetooth: an iBeacon, an Eddystone-UID, an Eddystone-TLM frame from the

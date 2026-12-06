@@ -56,7 +56,8 @@
 - [x] mqtt: Einen MQTT-Client hinzufügen. Siehe [MQTT](mqtt_de.md).
 - [x] ui, mqtt: LCARS-Klänge überarbeiten, einen Türklingelton hinzufügen, den nur ein Broker auslösen kann, und MQTT das Abspielen beliebiger Klänge ermöglichen. Siehe [Einen Klang abspielen](mqtt_de.md#einen-klang-abspielen).
 - [x] control, ui: Eine dreißigsekündige Demonstrationsmelodie über eine Demo-Schaltfläche auf der Audio-Einstellungsseite hinzufügen. Siehe [Die Demonstrationsmelodie](beeper_de.md#die-demonstrationsmelodie).
-- [ ] mqtt: TLS unterstützen. `CONFIG_MQTT_TRANSPORT_SSL` ist ausgeschaltet, und der Client verwendet unverschlüsseltes TCP.
+- [x] mqtt: TLS unterstützen, in einem Build mit `sdkconfig.defaults.mqtt_tls`. Das Zertifikat des Brokers wird gegen ein auf dem Panel gespeichertes CA-Zertifikat geprüft. Siehe [TLS](mqtt_de.md#tls).
+- [ ] mqtt: TLS lief nur im Simulator. Den Heap während eines Handshakes und den Stack des MQTT-Tasks auf einem Panel messen.
 - [x] mqtt: Discovery nach dem Vorbild von Home Assistant, damit Topics nicht von Hand verbunden werden müssen. Siehe [Home-Assistant-Discovery](mqtt_de.md#home-assistant-discovery).
 - [x] mqtt, ota: Ein Firmware-Update aus Home Assistant installieren: eine `update`-Entität pro Bedienfeld, gespeist von einer Release-Ankündigung über MQTT. Siehe [Updates aus Home Assistant](update_de.md#updates-aus-home-assistant).
 - [x] ble: BLE-Beacons erfassen und über MQTT veröffentlichen. Siehe [Bluetooth-LE-Beacons](ble_de.md).

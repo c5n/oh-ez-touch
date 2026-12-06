@@ -52,6 +52,22 @@ void ohez_mqtt_loop(Config &config);
  */
 void ohez_mqtt_request_reconfigure(void);
 
+#if CONFIG_MQTT_TRANSPORT_SSL
+/** The stored blob the broker's certificate is checked against: one or more
+ * CA certificates in PEM. Written through POST /api/mqtt_ca. */
+#define OHEZ_MQTT_CA_FILE "mqtt_ca.pem"
+
+/** What the web server's body limit leaves for it. */
+#define OHEZ_MQTT_CA_MAX 4096
+
+/**
+ * The stored certificate changed. Only records the request, like
+ * ohez_mqtt_request_reconfigure(); the next ohez_mqtt_loop() reconnects with
+ * it, if the client uses TLS.
+ */
+void ohez_mqtt_request_ca_reload(void);
+#endif
+
 /**
  * One fresh BME280 reading.
  *

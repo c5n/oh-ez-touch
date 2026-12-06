@@ -22,6 +22,49 @@ second new panel does not publish over the first.
 > **WARNING:** There is no authentication in front of the MQTT interface.
 > The same is true for the web interface. Use both on trusted networks only.
 
+## TLS
+
+A standard build connects to the broker over plain TCP. A build with
+`sdkconfig.defaults.mqtt_tls` can connect over TLS. See
+[Builds with MQTT over TLS](building.md#builds-with-mqtt-over-tls). Such a
+build has two more settings in the `MQTT Broker` section:
+
+| Setting | Name | Default | Meaning |
+| --- | --- | --- | --- |
+| Use TLS | `mqtt_tls` | off | Connect over TLS. Set the port to the broker's TLS port as well, usually 8883. |
+| Verify the broker's certificate | `mqtt_tls_verify` | on | Check the broker's certificate against the CA certificate stored on the panel, and the name in it against the `Host` setting. |
+
+With **Verify the broker's certificate** on, the panel needs the CA
+certificate that signed the broker's certificate, or a self-signed broker
+certificate itself. Send it to the panel as PEM text:
+
+```bash
+curl --data-binary @ca.pem http://<panel>/api/mqtt_ca
+```
+
+The answer is `{"stored":true,"bytes":<n>}`. The panel stores the file as
+`mqtt_ca.pem` beside `config.json` and reconnects with it. It can be 4096
+bytes at most. `GET /api/mqtt_ca` reports whether a certificate is stored. A
+`POST` with an empty body removes it. The certificate is not part of the
+settings: a firmware update keeps it, and the web form does not show it.
+
+- Without a stored certificate the panel does not connect. The serial
+  console says `no certificate stored as mqtt_ca.pem`.
+- The `Host` setting must be a name or an address that the broker's
+  certificate lists. A certificate made for `mosquitto.lan` does not match
+  the broker's IP address.
+- With **Verify the broker's certificate** off, the connection is encrypted,
+  but the panel accepts any certificate. Somebody who can redirect the
+  connection can read and change everything, including the broker password.
+
+> **WARNING:** `POST /api/mqtt_ca` is as open as the rest of the web
+> interface. Anybody on the network can replace the certificate.
+
+A TLS handshake needs much more heap than the plain connection, and the
+handshake runs again after every loss of the connection. This has been tested
+in the simulator only. On a panel with little free heap the handshake can
+fail; the serial console then shows `transport error`.
+
 ## Published topics
 
 | Topic | Published | Value |

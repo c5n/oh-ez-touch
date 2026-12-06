@@ -98,7 +98,7 @@ Die Uhr verwendet den *konfigurierten* GMT-Versatz, nicht die Zeitzone des Hosts
 OHEZ_MQTT=on OHEZ_MQTT_HOST=localhost ./build/linux/oh-ez-touch.elf
 ```
 
-`OHEZ_MQTT` akzeptiert `on` oder `off`. Alles außer `off` oder `0` aktiviert MQTT.
+`OHEZ_MQTT` akzeptiert `on` oder `off`. Alles außer `off` oder `0` aktiviert MQTT. Ein Simulator, der mit `sdkconfig.defaults.mqtt_tls` gebaut ist, akzeptiert außerdem `OHEZ_MQTT_TLS` und `OHEZ_MQTT_TLS_VERIFY`, beide mit `on` oder `off`. Siehe [TLS](mqtt_de.md#tls).
 
 `OHEZ_BLE_FIXTURE=1` stellt einkompilierte BLE-Anzeigen anstelle von echtem Bluetooth bereit: einen iBeacon, einen Eddystone-UID, einen Eddystone-TLM-Frame desselben Senders und ein einfaches Gerät, dessen Name als Scan-Antwort eintrifft. Letzteres wird nur bereitgestellt, wenn die Einstellung **Active scan** aktiviert ist – so wie eine echte Scan-Antwort nur eintrifft, wenn danach gefragt wurde. Die Daten durchlaufen dieselben Parser wie eine echte Anzeige:
 

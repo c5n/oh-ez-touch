@@ -164,8 +164,11 @@
 - [x] control, ui: Add a thirty-second demonstration tune on a Demo button on
       the Audio settings page. See
       [The demonstration tune](beeper.md#the-demonstration-tune).
-- [ ] mqtt: Support TLS. `CONFIG_MQTT_TRANSPORT_SSL` is off and the client
-      speaks plain TCP.
+- [x] mqtt: Support TLS, in a build with `sdkconfig.defaults.mqtt_tls`. The
+      broker's certificate is checked against a CA certificate stored on the
+      panel. See [TLS](mqtt.md#tls).
+- [ ] mqtt: TLS has run in the simulator only. Measure the heap during a
+      handshake and the MQTT task's stack on a panel.
 - [x] mqtt: Home Assistant style discovery, so the topics do not have to be
       wired up by hand. See
       [Home Assistant discovery](mqtt.md#home-assistant-discovery).

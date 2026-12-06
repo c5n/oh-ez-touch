@@ -227,6 +227,16 @@ const struct config_field_s config_fields[] = {
     SINT("mqtt_port", "Port", NULL, mqtt.port, "mqtt", "port", 1883, 1, 65535),
     TXT("mqtt_user", "User (empty: none)", mqtt.user, "mqtt", "user", "", 0),
     TXT("mqtt_pass", "Password", mqtt.password, "mqtt", "password", "", SETTINGS_F_SECRET),
+#if CONFIG_MQTT_TRANSPORT_SSL
+    /* Only in a build with esp-mqtt's SSL transport (sdkconfig.defaults.mqtt_tls).
+     * Off by default, so such a build behaves like any other until somebody
+     * asks; the port stays what it is set to, 8883 is not implied. Verifying
+     * is on by default: switching TLS on without a certificate stored must
+     * fail rather than connect to whoever answers. */
+    CHK("mqtt_tls", "Use TLS", mqtt.tls, "mqtt", "tls", 0, 0),
+    CHK("mqtt_tls_verify", "Verify the broker's certificate", mqtt.tls_verify, "mqtt",
+        "tls_verify", 1, 0),
+#endif
 
     SEC("MQTT Publishing", SETTINGS_TAB_MQTT),
     /* No SETTINGS_F_HOSTCHARS: a base topic of "home/panels" is a reasonable

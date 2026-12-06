@@ -158,6 +158,10 @@ static const struct
     {"OHEZ_MQTT_HOST", "mqtt_host"},
     {"OHEZ_MQTT_PORT", "mqtt_port"},
     {"OHEZ_MQTT_TOPIC", "mqtt_topic"},
+#if CONFIG_MQTT_TRANSPORT_SSL
+    {"OHEZ_MQTT_TLS", "mqtt_tls"},
+    {"OHEZ_MQTT_TLS_VERIFY", "mqtt_tls_verify"},
+#endif
 #if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
     {"OHEZ_MQTT_DISCOVERY", "mqtt_ha"},
 #endif

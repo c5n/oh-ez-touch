@@ -319,7 +319,7 @@ Wie das Bild abgerufen und dargestellt wird, ist unter [Bild](sitemap_de.md#bild
 | --- | --- | --- |
 | MQTT aktivieren | off | Mit dem unten angegebenen Broker verbinden und dort veröffentlichen. |
 | Host | mosquitto | Hostname des MQTT-Brokers. |
-| Port | 1883 | Port. Nur reines TCP. TLS wird nicht unterstützt. |
+| Port | 1883 | Port. In einem Standard-Build reines TCP. Zu TLS siehe [TLS](mqtt_de.md#tls). |
 | Benutzer | | Für einen anonymen Broker leer lassen. |
 | Passwort | | Wird zusammen mit dem Benutzernamen gesendet. Wird niemals im Klartext angezeigt oder veröffentlicht. |
 
