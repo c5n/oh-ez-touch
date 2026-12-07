@@ -400,6 +400,13 @@ Dashboard `ohez-door` des Bench, jedes Bild geöffnet durch ein Klingeln von
 | Image-Entität, Baseline-JPEG 4000x3000 (1,6 MB) | wie gespeichert | 91x69 | 20 s |
 | PNG-Kamera, progressive Image-Entität | | „No picture“ | |
 
+Die Größen sind die ganzzahliger Faktoren, mit denen diese Messung noch
+arbeitete: Das Bild mit 150x103 kam in einer Box von 90x51 mit 50x35 heraus,
+um den Faktor drei. Inzwischen verkleinert sich ein Bild um einen beliebigen
+Faktor, und dieselbe Box ergibt 74x51 (berechnet, nicht auf dem Panel
+gemessen). Auch ein PNG und ein progressives JPEG werden inzwischen
+dekodiert. Beides ist auf dem Panel nicht gemessen.
+
 Diese Tabelle stammt von der Firmware, die ein Bild nur um ganzzahlige
 Faktoren verkleinerte und nur Baseline-JPEG las. Die Größen unter „Angezeigt
 mit“ sind jetzt größer, und die letzte Zeile gilt nicht mehr. Beides wurde

@@ -110,6 +110,8 @@ void image_decode_fit(uint16_t width, uint16_t height, uint16_t max_w, uint16_t 
     if (h == 0)
         h = 1;
 
+    /* 32 bits are enough: the largest term below is a side times a side
+     * plus half a side, 65535 * 65535 + 32767, which is below 2^32. */
     if (w > max_w || h > max_h)
     {
         /* Whichever side is further outside the box becomes the box's own,
@@ -216,7 +218,11 @@ static enum image_decode_e jpeg_baseline(struct session_s *s, uint8_t **seg, siz
     s->src_w = (uint16_t)(jd.width >> scale);
     s->src_h = (uint16_t)(jd.height >> scale);
 
-    if (s->src_w == 0 || s->src_h == 0)
+    /* The second half is a JPEG of more than 32767 pixels a side into a box
+     * that leaves it more than half of them: nothing a panel is ever asked
+     * for, and beyond what the reduction's arithmetic is exact for. */
+    if (s->src_w == 0 || s->src_h == 0 || s->src_w > IMAGE_REDUCE_SIDE_MAX ||
+        s->src_h > IMAGE_REDUCE_SIDE_MAX)
     {
         free(work);
         return IMAGE_DECODE_UNSUPPORTED;

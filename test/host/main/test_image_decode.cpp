@@ -21,6 +21,7 @@
 
 #include "lodepng/lodepng.h"
 #include "openhab/image_decode.h"
+#include "openhab/image_in.h"
 #include "test_suites.hpp"
 
 /* A stream that hands the bytes over in reads of at most `chunk`, the way a
@@ -146,33 +147,116 @@ static void test_fit_fills_one_side_of_the_box(void)
     TEST_ASSERT_EQUAL(1, h);
 }
 
-/* Whatever the size, the result is inside the box, touches it on one side
- * if the picture was larger, and has the picture's shape. */
+/* Whatever the size, the result is inside the box, touches it on one side,
+ * keeps the aspect ratio to within a pixel, and the descale leaves at least
+ * the result's size and is the largest that does. */
 static void test_fit_never_exceeds_the_box(void)
 {
-    for (unsigned w = 1; w < 4000; w += 37)
+    static const uint16_t boxes[][2] = {{160, 120}, {90, 51}, {320, 240}, {1, 1}, {50, 200}};
+
+    for (const auto &box : boxes)
     {
-        for (unsigned h = 1; h < 3000; h += 53)
+        for (unsigned w = 1; w < 4000; w += 37)
         {
-            uint16_t ow, oh;
+            for (unsigned h = 1; h < 3000; h += 53)
+            {
+                uint16_t ow, oh;
 
-            image_decode_fit(w, h, 160, 120, &ow, &oh);
+                image_decode_fit(w, h, box[0], box[1], &ow, &oh);
 
-            TEST_ASSERT_LESS_OR_EQUAL(160, ow);
-            TEST_ASSERT_LESS_OR_EQUAL(120, oh);
-            TEST_ASSERT_GREATER_OR_EQUAL(1, ow);
-            TEST_ASSERT_GREATER_OR_EQUAL(1, oh);
+                uint8_t scale = image_decode_jpeg_scale(w, h, ow, oh);
 
-            if (w > 160 || h > 120)
-                TEST_ASSERT_TRUE(ow == 160 || oh == 120);
-            else
-                TEST_ASSERT_TRUE(ow == w && oh == h);
+                TEST_ASSERT_LESS_OR_EQUAL(box[0], ow);
+                TEST_ASSERT_LESS_OR_EQUAL(box[1], oh);
+                TEST_ASSERT_GREATER_OR_EQUAL(1, ow);
+                TEST_ASSERT_GREATER_OR_EQUAL(1, oh);
+                TEST_ASSERT_LESS_OR_EQUAL(w, ow);
+                TEST_ASSERT_LESS_OR_EQUAL(h, oh);
 
-            /* The side that follows is within a pixel of exact. */
-            if (ow == 160 && w > 160)
-                TEST_ASSERT_INT_WITHIN(1, (int)(h * 160 / w), (int)oh);
+                if (w > box[0] || h > box[1])
+                    TEST_ASSERT_TRUE(ow == box[0] || oh == box[1]);
+                else
+                    TEST_ASSERT_TRUE(ow == w && oh == h);
+
+                /* |ow/oh - w/h| within the rounding of one side. */
+                double want = (double)w / h;
+                double lo = (double)(ow - 0.5) / (oh + 0.5);
+                double hi = (double)(ow + 0.5) / ((oh > 1) ? oh - 0.5 : 0.5);
+
+                if (ow > 1 && oh > 1)
+                    TEST_ASSERT_TRUE(want >= lo && want <= hi);
+
+                TEST_ASSERT_LESS_OR_EQUAL(3, scale);
+                TEST_ASSERT_GREATER_OR_EQUAL(ow, w >> scale);
+                TEST_ASSERT_GREATER_OR_EQUAL(oh, h >> scale);
+
+                if (scale < 3)
+                    TEST_ASSERT_TRUE((w >> (scale + 1)) < ow || (h >> (scale + 1)) < oh);
+            }
         }
     }
+}
+
+/* The sides are 16 bit and the arithmetic 32: the largest values there are
+ * must not wrap. */
+static void test_fit_at_the_largest_sizes(void)
+{
+    uint16_t w, h;
+
+    image_decode_fit(65535, 65535, 65535, 65534, &w, &h);
+    TEST_ASSERT_EQUAL(65534, w);
+    TEST_ASSERT_EQUAL(65534, h);
+
+    image_decode_fit(65535, 65534, 65534, 65535, &w, &h);
+    TEST_ASSERT_EQUAL(65534, w);
+    TEST_ASSERT_EQUAL(65533, h);
+
+    image_decode_fit(65535, 1, 3, 65535, &w, &h);
+    TEST_ASSERT_EQUAL(3, w);
+    TEST_ASSERT_EQUAL(1, h);
+
+    /* The reduction's own two functions at the bound they are exact to. */
+    const uint32_t n = IMAGE_REDUCE_SIDE_MAX;
+
+    TEST_ASSERT_EQUAL_UINT32(n - 1, image_src_of(n - 1, n, n));
+    TEST_ASSERT_EQUAL_UINT32(n - 1, image_first_out(n - 1, n, n));
+    TEST_ASSERT_EQUAL_UINT32(n - 1, image_src_of(n - 2, n, n - 1));
+
+    for (uint32_t out = n - 5; out <= n; ++out)
+        for (uint32_t o = out - 40; o < out; ++o)
+        {
+            uint32_t src = image_src_of(o, n, out);
+
+            TEST_ASSERT_EQUAL_UINT32((uint32_t)(((uint64_t)(2 * o + 1) * n) / (2ull * out)), src);
+            TEST_ASSERT_LESS_THAN_UINT32(n, src);
+            TEST_ASSERT_LESS_OR_EQUAL_UINT32(o, image_first_out(src, n, out));
+            TEST_ASSERT_GREATER_THAN_UINT32(o, image_first_out(src + 1, n, out));
+        }
+}
+
+/* A JPEG whose header claims more than the reduction is exact for, into a
+ * box that would take it whole, is refused before anything of that size is
+ * asked of the heap. The frame header of a real file, with other numbers. */
+static void test_a_side_beyond_the_arithmetic_is_refused(void)
+{
+    struct mem_stream_s m = load("q640x480.jpg", 1460);
+    struct image_decode_s img;
+    bool patched = false;
+
+    for (size_t i = 0; i + 8 < m.data.size(); ++i)
+        if (m.data[i] == 0xFF && m.data[i + 1] == 0xC0)
+        {
+            m.data[i + 5] = 0x00; /* height 8 */
+            m.data[i + 6] = 0x08;
+            m.data[i + 7] = 0x9C; /* width 40000 */
+            m.data[i + 8] = 0x40;
+            patched = true;
+            break;
+        }
+
+    TEST_ASSERT_TRUE(patched);
+    TEST_ASSERT_EQUAL(IMAGE_DECODE_UNSUPPORTED, image_decode(mem_read, &m, 65535, 65535, &img));
+    TEST_ASSERT_NULL(img.pixels);
 }
 
 /* TJpgDec does as much of the reduction as leaves enough pixels. */
@@ -245,6 +329,49 @@ static void test_no_pixel_is_left_out(void)
             TEST_ASSERT_NOT_EQUAL_MESSAGE(0, img.pixels[i], "a black pixel in a picture without");
 
         free(img.pixels);
+    }
+}
+
+/* The same for every fixture, into boxes that make every kind of factor,
+ * each with the size image_decode_fit() promised, and the quadrants where
+ * they belong. */
+static void test_every_pixel_written(void)
+{
+    static const char *names[] = {"q640x480.jpg", "q800x600.jpg", "q1920x1080.jpg"};
+    static const uint16_t boxes[][2] = {
+        {90, 51}, {159, 119}, {37, 29}, {1, 1}, {320, 240}, {641, 481}, {300, 17}, {13, 200},
+    };
+
+    for (const char *name : names)
+    {
+        for (const auto &box : boxes)
+        {
+            struct mem_stream_s m = load(name, 1460);
+            struct image_decode_s img;
+            uint16_t fw, fh;
+            char what[96];
+
+            snprintf(what, sizeof(what), "%s into %ux%u", name, box[0], box[1]);
+
+            TEST_ASSERT_EQUAL_MESSAGE(IMAGE_DECODE_OK,
+                                      image_decode(mem_read, &m, box[0], box[1], &img), what);
+            image_decode_fit(img.source_width, img.source_height, box[0], box[1], &fw, &fh);
+            TEST_ASSERT_EQUAL_MESSAGE(fw, img.width, what);
+            TEST_ASSERT_EQUAL_MESSAGE(fh, img.height, what);
+
+            for (size_t i = 0; i < (size_t)img.width * img.height; ++i)
+                if (img.pixels[i] == 0)
+                {
+                    snprintf(what, sizeof(what), "%s into %ux%u: (%u,%u) unwritten", name, box[0],
+                             box[1], (unsigned)(i % img.width), (unsigned)(i / img.width));
+                    TEST_FAIL_MESSAGE(what);
+                }
+
+            if (img.width >= 8 && img.height >= 8)
+                assert_quadrants(&img);
+
+            free(img.pixels);
+        }
     }
 }
 
@@ -582,11 +709,14 @@ void test_image_decode_run(void)
 {
     RUN_TEST(test_fit_fills_one_side_of_the_box);
     RUN_TEST(test_fit_never_exceeds_the_box);
+    RUN_TEST(test_fit_at_the_largest_sizes);
+    RUN_TEST(test_a_side_beyond_the_arithmetic_is_refused);
     RUN_TEST(test_jpeg_scale);
     RUN_TEST(test_vga_snapshot);
     RUN_TEST(test_full_hd_snapshot);
     RUN_TEST(test_fractional_reduction);
     RUN_TEST(test_no_pixel_is_left_out);
+    RUN_TEST(test_every_pixel_written);
     RUN_TEST(test_progressive);
     RUN_TEST(test_progressive_split_scans);
     RUN_TEST(test_progressive_restart_markers);

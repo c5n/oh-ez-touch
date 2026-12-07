@@ -122,7 +122,10 @@ sink, so both can be tested on the host.
   Each one has to come out inside the box it was asked to fit, with one side
   of the box filled and each quadrant's colour in its place, from reads of
   any size. The baseline files are reduced by factors that are no whole
-  number, and no pixel of the result may be left unwritten. The progressive
+  number, and no pixel of the result may be left unwritten: every fixture
+  into eight boxes. The size and TJpgDec's descale are checked for every
+  size up to 4000x3000 in five boxes, and the arithmetic at the largest
+  sides it is exact for. A JPEG with a longer side is refused. The progressive
   files have their DC scans interleaved, split into luma and chroma, one per
   component with chroma first, and with restart markers. Every PNG is also
   decoded by lodepng and averaged in the test, and the two results have to

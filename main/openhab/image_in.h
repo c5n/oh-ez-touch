@@ -94,6 +94,13 @@ static inline size_t image_in_read(struct image_in_s *in, uint8_t *dst, size_t l
     return done;
 }
 
+/* The longest side the two functions below are exact for. They work in 32
+ * bits, because a 64 bit division per pixel is a library call on the ESP32:
+ * with `o` < `out_len` <= `src_len` <= this, (2o + 1) * src_len and
+ * 2 * out_len * src_pos stay below 2^31. A decoder refuses a picture whose
+ * side, as it reduces it here, is longer. */
+#define IMAGE_REDUCE_SIDE_MAX 32767u
+
 /**
  * Nearest-neighbour reduction of `src_len` pixels to `out_len` (which is not
  * larger): output pixel `o` shows the source pixel under its centre.

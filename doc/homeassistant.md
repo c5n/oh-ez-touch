@@ -379,6 +379,12 @@ dashboard `ohez-door` of the bench, each picture opened by a ring of
 | image entity, baseline JPEG 4000x3000 (1.6 MB) | as stored | 91x69 | 20 s |
 | PNG camera, progressive image entity | | "No picture" | |
 
+The sizes are those of whole factors, which this measurement still had: the
+150x103 picture in a 90x51 box came out 50x35, a factor of three. A picture
+now shrinks by any factor, and the same box gives 74x51 (computed, not
+measured on the panel). A PNG and a progressive JPEG are decoded now as
+well. Neither has been measured on the panel.
+
 This table is from the firmware that reduced a picture by whole factors only
 and read baseline JPEG only. The sizes in "Shown at" are larger now, and the
 last row no longer holds. Neither has been measured on a panel yet.
