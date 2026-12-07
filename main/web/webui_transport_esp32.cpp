@@ -172,6 +172,10 @@ bool webui_transport_start(uint16_t port)
     register_uri("/api/config", HTTP_POST);
     register_uri("/api/sound", HTTP_POST);
     register_uri("/api/sounds", HTTP_GET);
+#if CONFIG_MQTT_TRANSPORT_SSL
+    register_uri("/api/mqtt_ca", HTTP_GET);
+    register_uri("/api/mqtt_ca", HTTP_POST);
+#endif
     register_uri("/favicon.ico", HTTP_GET);
     register_uri("/*", HTTP_GET);
 

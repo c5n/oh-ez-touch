@@ -22,6 +22,49 @@ second new panel does not publish over the first.
 > **WARNING:** There is no authentication in front of the MQTT interface.
 > The same is true for the web interface. Use both on trusted networks only.
 
+## TLS
+
+A standard build connects to the broker over plain TCP. A build with
+`sdkconfig.defaults.mqtt_tls` can connect over TLS. See
+[Builds with MQTT over TLS](building.md#builds-with-mqtt-over-tls). Such a
+build has two more settings in the `MQTT Broker` section:
+
+| Setting | Name | Default | Meaning |
+| --- | --- | --- | --- |
+| Use TLS | `mqtt_tls` | off | Connect over TLS. Set the port to the broker's TLS port as well, usually 8883. |
+| Verify the broker's certificate | `mqtt_tls_verify` | on | Check the broker's certificate against the CA certificate stored on the panel, and the name in it against the `Host` setting. |
+
+With **Verify the broker's certificate** on, the panel needs the CA
+certificate that signed the broker's certificate, or a self-signed broker
+certificate itself. Send it to the panel as PEM text:
+
+```bash
+curl --data-binary @ca.pem http://<panel>/api/mqtt_ca
+```
+
+The answer is `{"stored":true,"bytes":<n>}`. The panel stores the file as
+`mqtt_ca.pem` beside `config.json` and reconnects with it. It can be 4096
+bytes at most. `GET /api/mqtt_ca` reports whether a certificate is stored. A
+`POST` with an empty body removes it. The certificate is not part of the
+settings: a firmware update keeps it, and the web form does not show it.
+
+- Without a stored certificate the panel does not connect. The serial
+  console says `no certificate stored as mqtt_ca.pem`.
+- The `Host` setting must be a name or an address that the broker's
+  certificate lists. A certificate made for `mosquitto.lan` does not match
+  the broker's IP address.
+- With **Verify the broker's certificate** off, the connection is encrypted,
+  but the panel accepts any certificate. Somebody who can redirect the
+  connection can read and change everything, including the broker password.
+
+> **WARNING:** `POST /api/mqtt_ca` is as open as the rest of the web
+> interface. Anybody on the network can replace the certificate.
+
+A TLS handshake needs much more heap than the plain connection, and the
+handshake runs again after every loss of the connection. This has been tested
+in the simulator only. On a panel with little free heap the handshake can
+fail; the serial console then shows `transport error`.
+
 ## Published topics
 
 | Topic | Published | Value |
@@ -55,6 +98,7 @@ second new panel does not publish over the first.
 | `sensor/temperature` | on each reading | Degrees Celsius |
 | `sensor/humidity` | on each reading | Percent relative humidity |
 | `sensor/pressure` | on each reading | hPa |
+| `sensor/ds18b20/<code>` | on each reading | °C, three decimals. One topic per DS18B20 sensor, named after its ROM code. See [DS18B20 sensors](configuration.md#ds18b20-sensors). |
 | `config/<setting>` | on connect, and after every save | One topic per setting |
 | `relay/<n>` | on change, and on connect | `ON` or `OFF`. Only on a board with relays. |
 | `led/<name>` | on change, and on connect | `0` to `100`. Only on a board with LEDs. |
@@ -73,8 +117,8 @@ retained, whatever the setting says. Its last will `offline` is retained,
 so an unretained `online` would leave `offline` on the broker for every
 subscriber that connects later.
 
-The sensor topics need **Use BME280 sensor** turned on. They are the only
-place a reading goes. The relay and LED topics need a board that has the
+The sensor topics need **Use BME280 sensor** or **Use DS18B20 sensors**
+turned on. They are the only place a reading goes. The relay and LED topics need a board that has the
 hardware. See [Relays and LEDs](#relays-and-leds).
 
 ## Backlight and interaction
@@ -282,6 +326,7 @@ other than `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `_`.
 | Entity | Component | Topics | Present when |
 | --- | --- | --- | --- |
 | Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **Use BME280 sensor** is on |
+| DS18B20 `<last four digits of the code>` | `sensor` | `sensor/ds18b20/<code>` | per DS18B20 sensor found at startup |
 | BLE devices | `sensor` | `ble/count` | **Scan for BLE beacons** is on |
 | Wi-Fi signal | `sensor` (diagnostic) | `system/rssi` | the panel has a radio |
 | Free heap | `sensor` (diagnostic) | `system/heap` | always |

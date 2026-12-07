@@ -11,4 +11,8 @@ void sensor_main_loop(Config &config);
  * display, so it never runs a bus the configuration left dark. */
 bool sensor_main_bme280_active(void);
 
+/* Whether DS18B20 sensors are being polled: the setting on, and at least one
+ * sensor found on the bus at boot. */
+bool sensor_main_ds18b20_active(void);
+
 #endif

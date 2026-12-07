@@ -24,6 +24,7 @@ dashboard instead (see [doc/homeassistant.md](doc/homeassistant.md)).
 - MQTT client: status, sensors, remote configuration, sounds, Home Assistant discovery
 - Bluetooth LE beacon scanner (iBeacon, Eddystone)
 - BME280 temperature, humidity and pressure sensor support
+- DS18B20 temperature sensors on a 1-Wire bus
 - Relay and LED outputs on supported boards
 - Firmware updates over the air, single device or fleet, or from Home Assistant
 - Desktop simulator for development without hardware

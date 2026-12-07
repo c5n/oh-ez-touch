@@ -168,6 +168,24 @@ void ble_beacon_parse(const uint8_t *adv, size_t len, struct ble_beacon_s *out);
 /** "iBeacon", "Eddystone-UID", "Eddystone-URL" or "device". Never NULL. */
 const char *ble_beacon_kind_name(enum ble_beacon_kind_e kind);
 
+/* The longest label: a 29 character name, or a URL cut to fit. */
+#define BLE_BEACON_LABEL_SIZE 32
+
+/**
+ * What to call an advertiser on one line of the panel's screen.
+ *
+ * Its name if it advertises one. Otherwise the part of its identity that
+ * tells two of a kind apart: an iBeacon's major and minor behind the first
+ * eight digits of its UUID ("f7826da6 100/2" -- a site's tags share the
+ * UUID), an Eddystone-UID's instance, an Eddystone-URL's URL. A device with
+ * neither is its address, `address` being the twelve hex digits ble_scan.cpp
+ * keys it by, shown with colons.
+ *
+ * Plain ASCII: a name is bytes somebody else chose, and the panel's fonts
+ * have no glyph for most of what could be in it. Anything else becomes '?'.
+ */
+void ble_beacon_label(const struct ble_beacon_s *b, const char *address, char *out, size_t size);
+
 /**
  * A distance estimate in metres, or a negative value when there is none.
  *

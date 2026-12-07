@@ -313,12 +313,20 @@ Two more requests share the worker:
   Sitemap field. One cache serves both.
 - **Pictures.** An Image item's picture, for the picture screen
   (`main/ui/items/item_image.cpp`). It does not touch the 12 KB buffer and is
-  never held whole: `GET <item>/state` with `Accept: image/*` brings the JPEG
-  itself, TJpgDec (`main/openhab/image_decode.c`) pulls it off the socket
-  through a 512 byte buffer and a 3.6 KB work area, descales by 1/2 to 1/8
-  while decoding and skips pixels for the rest, and the one allocation that
-  grows is the result -- at most half the screen each way, 29 KB in landscape.
-  The screen asks for less when the largest free block is short of that.
+  never held whole: `GET <item>/state` with `Accept: image/*` brings the
+  picture itself, TJpgDec (`main/openhab/image_decode.c`) pulls a baseline
+  JPEG off the socket through a 512 byte buffer and a 3.6 KB work area,
+  descales by 1/2 to 1/8 while decoding and picks the nearest pixel for the
+  rest of the reduction, and the one allocation that grows is the result --
+  at most half the screen each way, 29 KB in landscape. The screen asks for
+  less when the largest free block is short of that. The file's tables up to
+  its frame header are kept in a 1 KB block, because only that header says
+  which decoder the file needs. A progressive JPEG goes to
+  `image_jpeg_prog.c`, which reads the DC scans only and holds a few hundred
+  bytes of tables. A PNG goes to `image_png.c`, which holds the inflate
+  window as a ring of 1 KB segments (32 at most, allocated as the output
+  reaches them), one row of the picture and a row of sums for the average it
+  reduces by.
 - **Server discovery.** `main/openhab/openhab_discover.cpp` sends one mDNS
   query (`main/net/mdns_query.c`) from its own UDP socket and reads the
   answers without blocking. One 44-byte datagram, sent twice, and a

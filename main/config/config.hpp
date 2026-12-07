@@ -149,6 +149,16 @@ public:
              * nothing; see config_fields.cpp for the value. */
             int  interval;
             bool retain;
+#if CONFIG_MQTT_TRANSPORT_SSL
+            /* Connect over TLS. Only in a build with the SSL transport, see
+             * sdkconfig.defaults.mqtt_tls: another build has neither the
+             * rows nor the code, like the discovery below. */
+            bool tls;
+            /* Check the broker's certificate against the one stored as
+             * mqtt_ca.pem. Off is encryption without knowing who is at the
+             * other end. See mqtt/ohez_mqtt.cpp. */
+            bool tls_verify;
+#endif
 #if CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT
             /* Publish Home Assistant MQTT discovery configs, and offer the
              * firmware update entity. See mqtt/ohez_discovery.cpp. A Home
@@ -254,6 +264,15 @@ public:
                 bool use;
                 int interval;
             } bme280;
+            struct
+            {
+                bool use;
+                /* The GPIO the 1-Wire bus is on. A setting rather than a
+                 * board constant: the sensor is something somebody wires to
+                 * whichever pin the board has left. 0 is "not chosen". */
+                int pin;
+                int interval;
+            } ds18b20;
         } sensors;
     } item;
 

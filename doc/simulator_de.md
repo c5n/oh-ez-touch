@@ -98,7 +98,7 @@ Die Uhr verwendet den *konfigurierten* GMT-Versatz, nicht die Zeitzone des Hosts
 OHEZ_MQTT=on OHEZ_MQTT_HOST=localhost ./build/linux/oh-ez-touch.elf
 ```
 
-`OHEZ_MQTT` akzeptiert `on` oder `off`. Alles außer `off` oder `0` aktiviert MQTT.
+`OHEZ_MQTT` akzeptiert `on` oder `off`. Alles außer `off` oder `0` aktiviert MQTT. Ein Simulator, der mit `sdkconfig.defaults.mqtt_tls` gebaut ist, akzeptiert außerdem `OHEZ_MQTT_TLS` und `OHEZ_MQTT_TLS_VERIFY`, beide mit `on` oder `off`. Siehe [TLS](mqtt_de.md#tls).
 
 `OHEZ_BLE_FIXTURE=1` stellt einkompilierte BLE-Anzeigen anstelle von echtem Bluetooth bereit: einen iBeacon, einen Eddystone-UID, einen Eddystone-TLM-Frame desselben Senders und ein einfaches Gerät, dessen Name als Scan-Antwort eintrifft. Letzteres wird nur bereitgestellt, wenn die Einstellung **Active scan** aktiviert ist – so wie eine echte Scan-Antwort nur eintrifft, wenn danach gefragt wurde. Die Daten durchlaufen dieselben Parser wie eine echte Anzeige:
 
@@ -109,6 +109,12 @@ OHEZ_BLE_FIXTURE=1 ./build/linux/oh-ez-touch.elf
 Die Testdaten sind standardmäßig deaktiviert. Die Messwerte werden an einen Broker veröffentlicht. Ein Simulator, der erfundene Daten in einen Anwesenheitsverlauf schreiben würde, wäre schlimmer als einer, der nichts tut.
 
 `OHEZ_LIGHT=<0..4095>` gibt dem Home-Assistant-Build (`build/linux_ha`) einen Lichtsensor mit diesem Messwert, wie auf dem Cheap Yellow Display. Siehe [Nachrichten und Anwesenheit](notify-presence_de.md#lichtsensor).
+
+`OHEZ_DS18B20=<Temperatur>[,<Temperatur>...]` setzt bis zu vier simulierte DS18B20-Sensoren mit diesen Messwerten auf einen 1-Wire-Bus. Die Sensoren beantworten die ROM-Suche und die Lesebefehle Bit für Bit wie echte. **DS18B20-Sensoren verwenden** muss in den Einstellungen eingeschaltet sein; der Datenpin kann eine beliebige Zahl sein.
+
+```bash
+OHEZ_DS18B20=21.5,-3.25 ./build/linux/oh-ez-touch.elf
+```
 
 `OHEZ_OUTPUTS=1` stattet den Simulator mit drei Relais und einer dreikanaligen Stimmungsbeleuchtung aus. Sie existieren nur als Protokollzeilen. Das genügt, um die MQTT-Themen auf einem Desktop gegen einen echten Broker zu testen.
 

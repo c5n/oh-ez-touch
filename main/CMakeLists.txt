@@ -30,6 +30,7 @@ if(OHEZ_LINUX)
         "port/linux/port_backlight.c"
         "port/linux/port_beeper.c"
         "port/linux/port_bme280.c"
+        "port/linux/port_onewire.c"
         "port/linux/port_outputs.c"
         "port/linux/port_net.c"
         "port/linux/port_ntp.c"
@@ -46,6 +47,7 @@ else()
         "port/esp32/port_backlight.c"
         "port/esp32/port_beeper.c"
         "port/esp32/port_bme280.c"
+        "port/esp32/port_onewire.c"
         "port/esp32/port_relay.c"
         "port/esp32/port_led.c"
         "port/esp32/port_net.c"
@@ -122,6 +124,8 @@ set(OHEZ_APP_SRCS
     "model/page_model.cpp"
 
     "peripherals/sensor_bme280.cpp"
+    "peripherals/sensor_ds18b20.cpp"
+    "peripherals/ds18b20.c"
     "peripherals/sensor_main.cpp"
     "peripherals/relay.cpp"
     "peripherals/led.cpp"
@@ -171,6 +175,8 @@ if(CONFIG_OHEZ_CONNECTOR_HOMEASSISTANT)
         "homeassistant/ha_ws.c"
         # Pure (TJpgDec and libc), and openHAB's only by its directory.
         "openhab/image_decode.c"
+        "openhab/image_jpeg_prog.c"
+        "openhab/image_png.c"
 
         "mqtt/ha_discovery.cpp"
         "mqtt/ha_notify.cpp"
@@ -190,6 +196,8 @@ else()
         "openhab/openhab_bell.cpp"
         "openhab/openhab_client.cpp"
         "openhab/image_decode.c"
+        "openhab/image_jpeg_prog.c"
+        "openhab/image_png.c"
         "openhab/json_squeeze.c"
         "openhab/openhab_color.c"
         "openhab/openhab_discover.cpp"

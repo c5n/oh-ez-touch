@@ -14,6 +14,31 @@ Jedes Topic beginnt mit `<base topic>/<hostname>`. Mit den Standardwerten ist da
 
 > **WARNUNG:** Die MQTT-Schnittstelle ist nicht authentifiziert. Dasselbe gilt für die Weboberfläche. Verwenden Sie beide nur in vertrauenswürdigen Netzwerken.
 
+## TLS
+
+Ein Standard-Build verbindet sich über unverschlüsseltes TCP mit dem Broker. Ein Build mit `sdkconfig.defaults.mqtt_tls` kann sich über TLS verbinden. Siehe [Builds mit MQTT über TLS](building_de.md#builds-mit-mqtt-über-tls). Ein solcher Build hat zwei weitere Einstellungen im Abschnitt `MQTT Broker`:
+
+| Einstellung | Name | Standard | Bedeutung |
+| --- | --- | --- | --- |
+| TLS verwenden | `mqtt_tls` | aus | Über TLS verbinden. Stellen Sie auch den Port auf den TLS-Port des Brokers, meist 8883. |
+| Zertifikat des Brokers prüfen | `mqtt_tls_verify` | ein | Das Zertifikat des Brokers gegen das auf dem Panel gespeicherte CA-Zertifikat prüfen und den Namen darin gegen die Einstellung `Host`. |
+
+Mit eingeschaltetem **Zertifikat des Brokers prüfen** braucht das Panel das CA-Zertifikat, mit dem das Zertifikat des Brokers signiert ist, oder ein selbstsigniertes Broker-Zertifikat selbst. Senden Sie es als PEM-Text an das Panel:
+
+```bash
+curl --data-binary @ca.pem http://<panel>/api/mqtt_ca
+```
+
+Die Antwort ist `{"stored":true,"bytes":<n>}`. Das Panel speichert die Datei als `mqtt_ca.pem` neben `config.json` und verbindet sich damit neu. Sie darf höchstens 4096 Byte groß sein. `GET /api/mqtt_ca` meldet, ob ein Zertifikat gespeichert ist. Ein `POST` mit leerem Body entfernt es. Das Zertifikat gehört nicht zu den Einstellungen: Ein Firmware-Update behält es, und das Webformular zeigt es nicht an.
+
+- Ohne gespeichertes Zertifikat verbindet sich das Panel nicht. Die serielle Konsole meldet `no certificate stored as mqtt_ca.pem`.
+- Die Einstellung `Host` muss ein Name oder eine Adresse sein, die im Zertifikat des Brokers steht. Ein Zertifikat für `mosquitto.lan` passt nicht zur IP-Adresse des Brokers.
+- Ist **Zertifikat des Brokers prüfen** ausgeschaltet, ist die Verbindung verschlüsselt, aber das Panel akzeptiert jedes Zertifikat. Wer die Verbindung umleiten kann, kann alles lesen und ändern, auch das Broker-Passwort.
+
+> **WARNUNG:** `POST /api/mqtt_ca` ist so offen wie die übrige Weboberfläche. Jeder im Netzwerk kann das Zertifikat ersetzen.
+
+Ein TLS-Handshake braucht viel mehr Heap als die unverschlüsselte Verbindung, und er läuft nach jedem Verbindungsverlust erneut. Getestet ist das nur im Simulator. Auf einem Panel mit wenig freiem Heap kann der Handshake scheitern; die serielle Konsole zeigt dann `transport error`.
+
 ## Veröffentlichte Topics
 
 | Topic | Veröffentlichungszeitpunkt | Wert |
@@ -47,6 +72,7 @@ Jedes Topic beginnt mit `<base topic>/<hostname>`. Mit den Standardwerten ist da
 | `sensor/temperature` | bei jeder Messung | Grad Celsius |
 | `sensor/humidity` | bei jeder Messung | Prozent relative Luftfeuchtigkeit |
 | `sensor/pressure` | bei jeder Messung | hPa |
+| `sensor/ds18b20/<code>` | bei jeder Messung | °C, drei Nachkommastellen. Ein Topic je DS18B20-Sensor, benannt nach seinem ROM-Code. Siehe [DS18B20-Sensoren](configuration_de.md#ds18b20-sensoren). |
 | `config/<setting>` | bei Verbindung und nach jedem Speichern | Ein Topic pro Einstellung |
 | `relay/<n>` | bei Änderung und bei Verbindung | `ON` oder `OFF`. Nur auf Boards mit Relais. |
 | `led/<name>` | bei Änderung und bei Verbindung | `0` bis `100`. Nur auf Boards mit LEDs. |
@@ -59,7 +85,7 @@ Jedes Topic beginnt mit `<base topic>/<hostname>`. Mit den Standardwerten ist da
 
 Alles wird mit QoS 0 veröffentlicht. Alles wird beibehalten, sofern **Veröffentlichte Werte beibehalten** nicht deaktiviert ist. Jedes Topic enthält den aktuellen Wert eines Zustands. Ein Subscriber, der eine Aktualisierung verpasst hat, benötigt den neuesten Wert, nicht den verpassten. Dafür dient Retain. Das Topic `status` wird immer beibehalten, unabhängig von der Einstellung. Sein Last Will `offline` ist beibehalten. Ein nicht beibehaltenes `online` würde daher für jeden später verbundenen Subscriber `offline` auf dem Broker stehen lassen.
 
-Für die Sensortopics muss **BME280-Sensor verwenden** aktiviert sein. Nur dorthin werden die Messwerte gesendet. Die Relais- und LED-Topics setzen die entsprechende Hardware voraus. Siehe [Relais und LEDs](#relais-und-leds).
+Für die Sensortopics muss **BME280-Sensor verwenden** oder **DS18B20-Sensoren verwenden** aktiviert sein. Nur dorthin werden die Messwerte gesendet. Die Relais- und LED-Topics setzen die entsprechende Hardware voraus. Siehe [Relais und LEDs](#relais-und-leds).
 
 ## Hintergrundbeleuchtung und Interaktion
 
@@ -190,6 +216,7 @@ Jede Konfiguration geht an `<discovery prefix>/<component>/<node>/<object>/confi
 | Entität | Komponente | Topics | Vorhanden, wenn |
 | --- | --- | --- | --- |
 | Temperature, Humidity, Pressure | `sensor` | `sensor/...` | **BME280-Sensor verwenden** an ist |
+| DS18B20 `<letzte vier Stellen des Codes>` | `sensor` | `sensor/ds18b20/<code>` | je beim Start gefundenem DS18B20-Sensor |
 | BLE devices | `sensor` | `ble/count` | **Nach BLE-Beacons suchen** an ist |
 | Wi-Fi signal | `sensor` (Diagnose) | `system/rssi` | das Bedienfeld ein Funkmodul hat |
 | Free heap | `sensor` (Diagnose) | `system/heap` | immer |

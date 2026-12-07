@@ -725,6 +725,56 @@ bool ble_scan_active(void)
     return ble_available;
 }
 
+unsigned ble_scan_seen(struct ble_scan_seen_s *out, unsigned max, unsigned *total)
+{
+    uint32_t taken = 0;
+    unsigned count = 0;
+    unsigned written = 0;
+
+    for (size_t i = 0; i < BLE_SCAN_MAX; i++)
+        if (entries[i].used == true && entries[i].have_rssi == true)
+            count++;
+
+    if (total != NULL)
+        *total = count;
+
+    /* Sixteen entries and a handful of rows: picking the best that is left,
+     * once per row, is shorter than a sort and needs no copy of the table. */
+    while (written < max && written < count)
+    {
+        const struct entry_s *best = NULL;
+        size_t                best_at = 0;
+
+        for (size_t i = 0; i < BLE_SCAN_MAX; i++)
+        {
+            const struct entry_s *e = &entries[i];
+
+            if (e->used == false || e->have_rssi == false || ((taken >> i) & 1u) != 0)
+                continue;
+
+            if (best == NULL || entry_score(e) > entry_score(best))
+            {
+                best = e;
+                best_at = i;
+            }
+        }
+
+        if (best == NULL)
+            break;
+
+        taken |= 1u << best_at;
+
+        struct ble_scan_seen_s *s = &out[written++];
+
+        s->kind = best->beacon.kind;
+        s->rssi = best->rssi;
+        s->distance_m = ble_beacon_distance(best->rssi, best->beacon.ref_power);
+        ble_beacon_label(&best->beacon, best->key, s->label, sizeof(s->label));
+    }
+
+    return written;
+}
+
 void ble_scan_loop(Config &config)
 {
     const config_item_t &item = config.item;

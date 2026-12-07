@@ -6,6 +6,8 @@
  * ----------------------------------------------------------------- entities
  *
  *   sensor  temperature, humidity, pressure  sensor/...      BME280 on
+ *   sensor  ds18b20_<rom>                    sensor/ds18b20/<rom>  per sensor
+ *                                                            found at boot
  *   sensor  ble_count                        ble/count       beacon scan on
  *   sensor  rssi                             system/rssi     a radio (diagnostic)
  *   sensor  heap                             system/heap     (diagnostic)
@@ -40,6 +42,7 @@
 #include "mqtt/ohez_mqtt.hpp"
 #include "mqtt/ohez_update.hpp"
 #include "peripherals/relay.hpp"
+#include "peripherals/sensor_ds18b20.hpp"
 #include "port/port_led.h"
 #include "port/port_light.h"
 #include "port/port_net.h"
@@ -279,6 +282,9 @@ static bool walk(bool remove, bool force)
     for (int i = 0; i < E_FIXED_COUNT; i++)
         h = hash_add(h, has[i] ? "1" : "0");
 
+    for (unsigned i = 0; i < sensor_ds18b20_count(); i++)
+        h = hash_add(h, sensor_ds18b20_id(i));
+
     if (h == 0)
         h = 1;
 
@@ -340,6 +346,28 @@ static bool walk(bool remove, bool force)
 
         struct ha_entity_s ent = {"light", object, name, state, command, NULL,
                                   NULL,    NULL,   NULL, NULL,  extra};
+
+        publish_entity(&c, &ent, remove == false);
+    }
+
+    /* The DS18B20s found at boot, named after their ROM codes: the code is
+     * what stays the same when a sensor is added to the bus or moved to
+     * another panel. The name shows its last four digits, enough to tell
+     * four sensors apart. */
+    for (unsigned i = 0; i < sensor_ds18b20_count(); i++)
+    {
+        const char *id = sensor_ds18b20_id(i);
+        char        object[32];
+        char        name[24];
+        char        state[40];
+
+        snprintf(object, sizeof(object), "ds18b20_%s", id);
+        snprintf(name, sizeof(name), "DS18B20 %s", id + 12);
+        snprintf(state, sizeof(state), "sensor/ds18b20/%s", id);
+
+        struct ha_entity_s ent = {"sensor", object, name, state, NULL, "temperature",
+                                  "\xc2\xb0" "C", "measurement", NULL, NULL,
+                                  "\"sug_dsp_prc\":1"};
 
         publish_entity(&c, &ent, remove == false);
     }

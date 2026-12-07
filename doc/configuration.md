@@ -85,11 +85,11 @@ applies, **Test** on the Audio page) is in a bar along the bottom.
 | &nbsp;&nbsp;WLAN | Network and password, plus a **Scan** button that lists the access points in range with their signal strength. Press one to fill in its name. Leaving the page stores the credentials and reconnects. |
 | &nbsp;&nbsp;openHAB (house symbol) | Two lists: the openHAB servers on the network, and the sitemaps of the selected server. Press one to select it. **Scan** asks again. **Manual** opens a page with host, port and sitemap as fields. |
 | &nbsp;&nbsp;MQTT (upload symbol) | Broker, port, credentials, and what to publish. See [MQTT](mqtt.md). |
-| &nbsp;&nbsp;Sensors (location symbol) | The BME280 rows, and the BLE beacon scanner. |
+| &nbsp;&nbsp;Sensors (location symbol) | The BME280 rows, the DS18B20 rows, and the BLE beacon scanner. |
 | &nbsp;&nbsp;Device (pencil symbol) | The hostname. It is also the name of the setup access point. **PINs** in the bottom bar sets, changes and removes the two PINs. |
 | &nbsp;&nbsp;Touch (keyboard symbol) | The four touchscreen calibration numbers, and a **Calibrate** button. See [Calibrating the touchscreen](#calibrating-the-touchscreen). |
 | &nbsp;&nbsp;Time (sync symbol) | The NTP host, the GMT offset and daylight saving. |
-| Info (list symbol) | The system information, one topic per page -- the firmware, the network addresses, the radio link, the sensors and relays -- turned by the arrows in the bottom bar. |
+| Info (list symbol) | The system information, one topic per page -- the firmware, the network addresses, the radio link, the sensors and relays, the [BLE beacons in range](ble.md#on-the-panel) -- turned by the arrows in the bottom bar. |
 
 Every setting is a row with the name on the left and the value's control
 beside it: an on/off switch for the two-state settings, a slider for values
@@ -104,7 +104,8 @@ stored, and applied at once where it can be, when you leave the page -- by
 the back bar, by opening another section, or by closing the screen.
 
 If a changed setting is one of the few that are only read at boot (the
-hostname, the BME280 and BLE on/off, the orientation), the panel asks
+hostname, the BME280, DS18B20 and BLE on/off, the DS18B20 pin, the
+orientation), the panel asks
 whether to restart once it has left the page.
 
 ## PINs
@@ -497,7 +498,7 @@ try it on: see [the Door page](openHAB/README.md#door-a-doorbells-picture).
 | --- | --- | --- |
 | Enable MQTT | off | Connect to the broker below and publish to it. |
 | Host | mosquitto | Hostname of the MQTT broker. |
-| Port | 1883 | Port. Plain TCP only. There is no TLS support. |
+| Port | 1883 | Port. Plain TCP in a standard build. For TLS, see [TLS](mqtt.md#tls). |
 | User | | Leave empty for an anonymous broker. |
 | Password | | Sent with the user name. Never shown in clear, and never published. |
 
@@ -528,11 +529,50 @@ reconnects itself, and only when something it uses changed.
 | --- | --- | --- |
 | Use BME280 sensor `*` | off | Read the optional BME280 and publish it to MQTT. |
 | Update interval | 180 | Seconds between two readings. |
+| Use DS18B20 sensors `*` | off | Read DS18B20 temperature sensors on a 1-Wire bus and publish them to MQTT. See [DS18B20 sensors](#ds18b20-sensors). |
+| Data pin (GPIO) `*` | 0 | The GPIO that the 1-Wire bus is connected to. 0 means that no pin is chosen. |
+| Update interval | 60 | Seconds between two readings of the DS18B20 sensors, 5 at least. |
 
 A reading goes to the broker and nowhere else. See
 [Published topics](mqtt.md#published-topics). An openHAB installation that
 wants the readings subscribes to the three topics through its own MQTT
 binding.
+
+#### DS18B20 sensors
+
+The panel reads up to four DS18B20 temperature sensors on one 1-Wire bus.
+The DS1822 works the same way. Each sensor needs three connections:
+
+| Sensor pin | Connect to |
+| --- | --- |
+| GND | GND |
+| VDD | 3V3 |
+| DQ (data) | the GPIO of **Data pin (GPIO)**, and through a 4.7 kΩ resistor to 3V3 |
+
+All sensors share these three lines. One resistor is enough for the whole
+bus. A sensor without its own VDD connection ("parasite power") is not
+supported.
+
+Choose a pin that your board does not use. The panel refuses GPIO 0, 1, 3,
+6 to 11 and every pin above 33. On an ArduiTouch the two I2C pins 33 and 32
+are free when no BME280 is connected, and on a Cheap Yellow Display the pins
+27 and 22 of the P3 header. On a Lanbon L8 the I2C pins belong to the touch
+controller and cannot be used.
+
+The panel searches the bus once, at startup, and prints the sensors it found
+on the serial console. Restart the panel after you add or remove a sensor.
+Every sensor has a 64-bit ROM code that never changes. The panel names the
+sensor's MQTT topic after this code: `sensor/ds18b20/<code>`, for example
+`sensor/ds18b20/28ff641e0f2c3a91`. In a Home Assistant build each sensor
+also becomes an entity. The `Sensors` page of the system information shows
+the last readings.
+
+A reading that fails its checksum is not published. The same applies to a
+reading of exactly 85 °C: a sensor reports that value after a power loss,
+before its first measurement.
+
+The 1-Wire code has been tested against simulated sensors only, not on
+hardware.
 
 ### Bluetooth LE Beacons
 

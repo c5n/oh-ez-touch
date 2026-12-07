@@ -9,9 +9,11 @@
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
-# esp-mqtt, trimmed to what the client in main/mqtt/ actually uses. It connects
-# over plain TCP, so the SSL and websocket transports are dead weight -- and on
-# the device that weight is flash in a 1920K app partition. Removing them does
-# not remove mbedtls: tcp_transport still requires esp-tls either way.
+# esp-mqtt, trimmed to what the client in main/mqtt/ uses by default. It
+# connects over plain TCP, so the SSL and websocket transports are dead weight
+# -- and on the device that weight is flash in a 1920K app partition. Removing
+# them does not remove mbedtls: tcp_transport still requires esp-tls either
+# way. sdkconfig.defaults.mqtt_tls switches the SSL transport back on, for a
+# build that is asked for one.
 CONFIG_MQTT_TRANSPORT_SSL=n
 CONFIG_MQTT_TRANSPORT_WEBSOCKET=n

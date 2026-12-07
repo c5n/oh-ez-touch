@@ -31,8 +31,10 @@
 #include "openhab/openhab_sitemaps.hpp"
 #endif
 #include "control/beeper_control.hpp"
+#include "ble/ble_scan.hpp"
 #include "peripherals/relay.hpp"
 #include "peripherals/sensor_bme280.hpp"
+#include "peripherals/sensor_ds18b20.hpp"
 #include "peripherals/sensor_main.hpp"
 #include "ui_beep.hpp"
 #include "ui_calibration.hpp"
@@ -136,13 +138,14 @@ enum info_page_e
     INFO_PAGE_NETWORK,     /* the addresses it answers to     */
     INFO_PAGE_WIFI,        /* the radio link                  */
     INFO_PAGE_SENSORS,     /* the sensors, and the relays     */
+    INFO_PAGE_BEACONS,     /* what the BLE scanner hears      */
     INFO_PAGE_COUNT
 };
 
 /* The pages' names, for the bar: the footer counts them, and the bar is
  * where "Systeminfo (General)" spells out which one is showing. */
 static const char *const info_page_names[INFO_PAGE_COUNT] = {
-    "General", "Network", "WiFi", "Sensors",
+    "General", "Network", "WiFi", "Sensors", "Beacons",
 };
 
 /* Enough for the widest text field in Config, which is the 63 character MQTT
@@ -2546,7 +2549,7 @@ static void info_gap(lv_obj_t *rows)
     lv_obj_set_size(gap, lv_pct(100), 8);
 }
 
-/* --------------------------------------------------------- the four pages */
+/* --------------------------------------------------------- the five pages */
 
 /* Page one: the firmware itself -- what is running, since when, and how much
  * memory it has to spare. The heap pair is the web status page's diagnosis,
@@ -2640,7 +2643,7 @@ static void info_wifi_page(lv_obj_t *rows)
 static void info_sensors_page(lv_obj_t *rows)
 {
     char    buffer[64];
-    int32_t labels = info_label_width("BME280:");
+    int32_t labels = info_label_width(sensor_main_ds18b20_active() ? "DS18B20:" : "BME280:");
 
     if (sensor_main_bme280_active() == true)
     {
@@ -2670,6 +2673,38 @@ static void info_sensors_page(lv_obj_t *rows)
     }
     else
         info_row(rows, labels, "BME280:", "off");
+
+    /* The DS18B20s: one row for all of them, and only when they are in use
+     * -- the page has room for four rows and a gap, and "off" for a sensor
+     * most panels will never have is a row spent on nothing. The readings
+     * are the last round's: a conversion takes 750 ms, which a page being
+     * built does not have. */
+    if (sensor_main_ds18b20_active() == true)
+    {
+        size_t at = 0;
+
+        buffer[0] = '\0';
+
+        for (unsigned i = 0; i < sensor_ds18b20_count() && at < sizeof(buffer); i++)
+        {
+            float temperature_c = 0.0f;
+            int   n;
+
+            if (sensor_ds18b20_last(i, &temperature_c) == true)
+                n = snprintf(buffer + at, sizeof(buffer) - at, "%s%.1f", (i != 0) ? "  " : "",
+                             temperature_c);
+            else
+                n = snprintf(buffer + at, sizeof(buffer) - at, "%s--", (i != 0) ? "  " : "");
+
+            if (n > 0)
+                at += (size_t)n;
+        }
+
+        if (at < sizeof(buffer))
+            snprintf(buffer + at, sizeof(buffer) - at, " °C");
+
+        info_row(rows, labels, "DS18B20:", buffer);
+    }
 
     info_gap(rows);
 
@@ -2702,7 +2737,124 @@ static void info_sensors_page(lv_obj_t *rows)
     info_row(rows, labels, "Relays:", buffer);
 }
 
-/* The Systeminfo screen: four pages turned by the footer's arrows, each one
+/* Page five: the Bluetooth LE advertisers in range, as of the scan window
+ * that closed last. One line of summary and the seven most interesting
+ * advertisers -- beacons first, then by signal -- which is what the page
+ * holds in the default faces; the summary's count says when there are more.
+ * The table is ble_scan.cpp's own, read on the task that fills it.
+ *
+ * Unlike the other pages this one follows what it shows: info_beacons_poll()
+ * redraws it when the list or a reading in it has changed. */
+#define INFO_BEACONS_MAX 7
+
+struct info_beacons_s
+{
+    bool                   active;
+    unsigned               total;
+    unsigned               count;
+    struct ble_scan_seen_s seen[INFO_BEACONS_MAX];
+};
+
+/* What the page shows, to compare the next reading with. */
+static struct info_beacons_s info_beacons_shown;
+
+static void info_beacons_read(struct info_beacons_s *b)
+{
+    /* All of it, padding and the bytes behind a label's NUL included: two
+     * of these are compared with memcmp(). */
+    memset(b, 0, sizeof(*b));
+
+    b->active = ble_scan_active();
+
+    if (b->active == true)
+        b->count = ble_scan_seen(b->seen, INFO_BEACONS_MAX, &b->total);
+}
+
+/* One cell of the table: a label of a fixed width, so the cells of a column
+ * stand under each other, or one that takes what is left (width 0). */
+static void info_cell(lv_obj_t *row, int32_t width, lv_text_align_t align, const char *text)
+{
+    lv_obj_t *cell = lv_label_create(row);
+
+    lv_label_set_text(cell, text);
+    lv_obj_add_style(cell, &ui_style_label, LV_PART_MAIN);
+    lv_obj_set_style_text_align(cell, align, LV_PART_MAIN);
+
+    if (width > 0)
+    {
+        lv_label_set_long_mode(cell, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(cell, width);
+    }
+    else
+    {
+        lv_label_set_long_mode(cell, LV_LABEL_LONG_DOT);
+        lv_obj_set_flex_grow(cell, 1);
+    }
+}
+
+static void info_beacons_page(lv_obj_t *rows)
+{
+    static const char *const kinds[BLE_BEACON_KIND_COUNT] = {"Device", "iBeacon", "Eddy UID",
+                                                             "Eddy URL"};
+    struct info_beacons_s *b = &info_beacons_shown;
+    char                   buffer[40];
+
+    /* The columns: kind, signal, distance, and the label in what is left.
+     * The numbers are right-aligned, so the units stand under each other
+     * whatever the digits in front of them are. */
+    int32_t kind_width = info_label_width("Eddy URL");
+    int32_t rssi_width = info_label_width("-100 dBm");
+    int32_t dist_width = info_label_width("99.9 m");
+
+    info_beacons_read(b);
+
+    if (b->active == false)
+    {
+        /* The setting is off, or there is no radio: either way nothing is
+         * listening, which is what the row says. */
+        info_row(rows, kind_width + 8, "Scan:", "off");
+        return;
+    }
+
+    if (b->total == 0)
+        snprintf(buffer, sizeof(buffer), "nothing heard yet");
+    else if (b->total > b->count)
+        snprintf(buffer, sizeof(buffer), "%u in range, %u shown", b->total, b->count);
+    else
+        snprintf(buffer, sizeof(buffer), "%u in range", b->total);
+
+    info_row(rows, kind_width + 8, "Scan:", buffer);
+
+    for (unsigned i = 0; i < b->count; i++)
+    {
+        const struct ble_scan_seen_s *s = &b->seen[i];
+        unsigned kind = ((unsigned)s->kind < BLE_BEACON_KIND_COUNT) ? (unsigned)s->kind : 0;
+        lv_obj_t *row = ui_plain_container(rows);
+
+        lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(row, 8, LV_PART_MAIN);
+
+        info_cell(row, kind_width, LV_TEXT_ALIGN_LEFT, kinds[kind]);
+
+        snprintf(buffer, sizeof(buffer), "%d dBm", (int)s->rssi);
+        info_cell(row, rssi_width, LV_TEXT_ALIGN_RIGHT, buffer);
+
+        /* A distance only where the beacon says how loud it is at a metre;
+         * the column stays, empty, so the labels still line up. */
+        if (s->distance_m >= 99.95f)
+            snprintf(buffer, sizeof(buffer), ">99 m");
+        else if (s->distance_m >= 0.0f)
+            snprintf(buffer, sizeof(buffer), "%.1f m", (double)s->distance_m);
+        else
+            buffer[0] = '\0';
+
+        info_cell(row, dist_width, LV_TEXT_ALIGN_RIGHT, buffer);
+        info_cell(row, 0, LV_TEXT_ALIGN_LEFT, s->label);
+    }
+}
+
+/* The Systeminfo screen: five pages turned by the footer's arrows, each one
  * few enough lines to fit between the bar and the footer without scrolling
  * -- the budget is the tallest small face's: a small line of up to 23 px,
  * six of them in the 140 px the chrome leaves of a 240 px panel, and
@@ -2726,6 +2878,10 @@ static void info_tab_build(lv_obj_t *rows)
 
     case INFO_PAGE_SENSORS:
         info_sensors_page(rows);
+        break;
+
+    case INFO_PAGE_BEACONS:
+        info_beacons_page(rows);
         break;
 
     default:
@@ -4119,6 +4275,28 @@ void ui_settings_open_from_env(void)
 }
 #endif
 
+/* Follow the scanner while the Beacons page is up: once a second, and a
+ * redraw only when what would be drawn differs from what is. The table
+ * changes at the end of a scan window, so that is every 30 s by default. */
+static void info_beacons_poll(void)
+{
+    static struct info_beacons_s now;
+    static uint64_t              deadline = 0;
+
+    if (current_tab != SETTINGS_TAB_INFO || info_page != INFO_PAGE_BEACONS || overlay != NULL)
+        return;
+
+    if (port_millis() < deadline)
+        return;
+
+    deadline = port_millis() + 1000;
+
+    info_beacons_read(&now);
+
+    if (memcmp(&now, &info_beacons_shown, sizeof(now)) != 0)
+        screen_show_section(SETTINGS_TAB_INFO);
+}
+
 void ui_settings_loop(void)
 {
     if (screen == NULL)
@@ -4136,6 +4314,7 @@ void ui_settings_loop(void)
     /* The tune ends without an event. Only does anything on the Audio page,
      * where the button exists at all. */
     audio_demo_refresh();
+    info_beacons_poll();
 
     if (port_millis() >= wlan_state_refresh_deadline)
     {

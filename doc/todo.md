@@ -53,8 +53,13 @@
 - [ ] openhab: The picture has not been fetched on hardware. Measure the
       client task's stack (4 KB, with TJpgDec on it) and the heap during a
       ring, and whether an Image item's page loads on a fragmented heap.
-- [ ] openhab_ui: Show a progressive JPEG or a PNG. TJpgDec reads baseline
-      JPEG only, and a PNG would have to be decoded whole.
+- [x] openhab_ui: Show a progressive JPEG or a PNG. A progressive JPEG is
+      shown from its DC scans, at an eighth of its size at most. A PNG is
+      inflated through a window of 1 KB segments, 32 KB at most. See
+      [Image](sitemap.md#image-a-doorbell-or-a-camera).
+- [ ] openhab_ui: A progressive JPEG and a PNG have not been decoded on
+      hardware. Measure the heap and the time a PNG takes, and whether a
+      640x480 PNG finds its 32 KB on an ArduiTouch at all.
 - [ ] openhab: Send an API token. The panel sends none, so `/rest/events`,
       `/rest/sitemaps/events`, the sitemap and the item states have to be open
       to an anonymous client.
@@ -93,9 +98,9 @@
       in 0.2 to 0.5 s; free heap at least 11.2 KB while a picture is
       decoded. See
       [Resources on the panel](homeassistant.md#resources-on-the-panel).
-- [ ] homeassistant, openhab_ui: Shrink a picture by any factor, not by a
-      whole one. When the heap makes the box small, a 150x103 camera
-      picture is shown at 50x35 instead of the box's 90x51.
+- [x] homeassistant, openhab_ui: Shrink a picture by any factor, not by a
+      whole one. A picture fills one side of its box: a 150x103 camera
+      picture is shown at 74x51 in the box of 90x51, where it was 50x35.
 - [x] homeassistant: Follow the visibility conditions of cards. See
       [Visibility conditions](homeassistant.md#visibility-conditions).
 - [x] openhab: Follow sitemap changes as well. `/rest/sitemaps/events` pushes
@@ -146,7 +151,14 @@
 - [ ] control: The beeper has been measured in the numbers it hands the pin,
       but it has not been heard on hardware. Nothing models the transducer.
       See [The beeper](beeper.md).
-- [ ] sensors: Support DS18B20 onewire sensors.
+- [x] sensors: Support DS18B20 onewire sensors. Up to four on one bus, on a
+      GPIO chosen in the settings, each published under its ROM code. See
+      [DS18B20 sensors](configuration.md#ds18b20-sensors).
+- [ ] sensors: The DS18B20 code has run against simulated sensors only. The
+      bit timing in `main/port/esp32/port_onewire.c` has not been on a pin:
+      check it with a sensor and a logic analyser, with WiFi and BLE on.
+      An ArduiTouch 2.4" with nothing on the pin reports no sensor and
+      runs on.
 - [x] peripherals: Drive the Lanbon L8's three relays and three mood LEDs
       over MQTT. See [Relays and LEDs](mqtt.md#relays-and-leds).
 - [ ] peripherals: The relays and the LEDs have not been run on hardware. The
@@ -159,8 +171,16 @@
 - [x] control, ui: Add a thirty-second demonstration tune on a Demo button on
       the Audio settings page. See
       [The demonstration tune](beeper.md#the-demonstration-tune).
-- [ ] mqtt: Support TLS. `CONFIG_MQTT_TRANSPORT_SSL` is off and the client
-      speaks plain TCP.
+- [x] mqtt: Support TLS, in a build with `sdkconfig.defaults.mqtt_tls`. The
+      broker's certificate is checked against a CA certificate stored on the
+      panel. See [TLS](mqtt.md#tls).
+- [ ] mqtt: TLS has run on an ArduiTouch 2.4" (Home Assistant build with
+      `sdkconfig.defaults.mqtt_tls`, BLE on) against a test broker: no
+      stored certificate is refused, a wrong one fails the handshake, the
+      right one connects. The lowest free heap of a boot with a handshake was
+      16 KB. It was 5.3 KB once, while failing handshakes repeated every
+      15 s and a certificate was uploaded. Not measured: the MQTT task's
+      stack, and where that low point comes from.
 - [x] mqtt: Home Assistant style discovery, so the topics do not have to be
       wired up by hand. See
       [Home Assistant discovery](mqtt.md#home-assistant-discovery).
@@ -169,8 +189,11 @@
       [Updates from Home Assistant](update.md#updates-from-home-assistant).
 - [x] ble: Scan for BLE beacons and publish them over MQTT. See
       [Bluetooth LE beacons](ble.md).
-- [ ] ble: Show the beacons in range on the panel. The table is there;
-      nothing draws it yet.
+- [x] ble: Show the beacons in range on the panel: the `Beacons` page of
+      the Systeminfo screen. See [On the panel](ble.md#on-the-panel). Seen
+      in the simulator with the fixture advertisements only. The page has
+      been opened on an ArduiTouch 2.4" with an iBeacon in range, but
+      nobody has read it there.
 - [ ] ble: The BLE scan runs on an ArduiTouch (active scan, every 30 s), but
       no tag was in range: `ble/count` stayed 0. The parsers are checked
       against the format specifications, not against a real tag.

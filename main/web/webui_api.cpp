@@ -22,12 +22,17 @@
 #include "port/port_sys.h"
 #include "version.h"
 #include "config/pin_store.h"
+#if CONFIG_MQTT_TRANSPORT_SSL
+#include "mqtt/ohez_mqtt.hpp"
+#include "port/port_storage.h"
+#endif
 #include "ui/ui_pin.hpp"
 
 #include <ArduinoJson.h>
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static Config *api_config = NULL;
 
@@ -249,6 +254,62 @@ static void webui_api_handle_pin_post(webui_request_t *req)
     webui_send(req, 200, "application/json", body);
 }
 
+/* ------------------------------------------------- MQTT broker certificate */
+
+#if CONFIG_MQTT_TRANSPORT_SSL
+/* Whether a certificate is stored, and its size. Not the certificate: it is
+ * no secret, but nothing here needs it back either. */
+static void webui_api_handle_mqtt_ca_get(webui_request_t *req)
+{
+    char    body[64];
+    ssize_t size = port_storage_size(OHEZ_MQTT_CA_FILE);
+
+    snprintf(body, sizeof(body), "{\"stored\":%s,\"bytes\":%d}", (size > 0) ? "true" : "false",
+             (size > 0) ? (int)size : 0);
+    webui_send(req, 200, "application/json", body);
+}
+
+/* The body is the certificate, as PEM text:
+ *
+ *   curl --data-binary @ca.pem http://<panel>/api/mqtt_ca
+ *
+ * An empty body removes it. Whether it parses is for the TLS stack to say at
+ * the next connect; what is refused here is what is plainly not a
+ * certificate, so that a mistyped command does not replace a working one. */
+static void webui_api_handle_mqtt_ca_post(webui_request_t *req)
+{
+    static const char begin[] = "-----BEGIN CERTIFICATE-----";
+    size_t len = (req->args != NULL) ? req->args_len : 0;
+
+    if (len > OHEZ_MQTT_CA_MAX)
+    {
+        webui_send(req, 400, "application/json", "{\"error\":\"too large\"}");
+        return;
+    }
+
+    if (len != 0 && (len < sizeof(begin) || memmem(req->args, len, begin, sizeof(begin) - 1) == NULL))
+    {
+        webui_send(req, 400, "application/json",
+                   "{\"error\":\"expected a certificate in PEM, or an empty body to remove it\"}");
+        return;
+    }
+
+    if (port_storage_write(OHEZ_MQTT_CA_FILE, (len != 0) ? req->args : "", len) != (ssize_t)len)
+    {
+        webui_send(req, 500, "application/json", "{\"error\":\"cannot store it\"}");
+        return;
+    }
+
+    ohez_mqtt_request_ca_reload();
+
+    char body[64];
+
+    snprintf(body, sizeof(body), "{\"stored\":%s,\"bytes\":%u}", (len != 0) ? "true" : "false",
+             (unsigned)len);
+    webui_send(req, 200, "application/json", body);
+}
+#endif
+
 /* ------------------------------------------------------------------ routes */
 
 void webui_api_setup(Config *config)
@@ -262,4 +323,8 @@ void webui_api_setup(Config *config)
     webui_transport_route("/api/sounds", WEBUI_GET, webui_api_handle_sounds);
     webui_transport_route("/api/pin", WEBUI_GET, webui_api_handle_pin_get);
     webui_transport_route("/api/pin", WEBUI_POST, webui_api_handle_pin_post);
+#if CONFIG_MQTT_TRANSPORT_SSL
+    webui_transport_route("/api/mqtt_ca", WEBUI_GET, webui_api_handle_mqtt_ca_get);
+    webui_transport_route("/api/mqtt_ca", WEBUI_POST, webui_api_handle_mqtt_ca_post);
+#endif
 }

@@ -175,7 +175,9 @@ OHEZ_MQTT=on OHEZ_MQTT_HOST=localhost ./build/linux/oh-ez-touch.elf
 ```
 
 `OHEZ_MQTT` takes `on` or `off`. Anything that is not `off` or `0` enables
-it.
+it. A simulator built with `sdkconfig.defaults.mqtt_tls` also takes
+`OHEZ_MQTT_TLS` and `OHEZ_MQTT_TLS_VERIFY`, both `on` or `off`. See
+[TLS](mqtt.md#tls).
 
 `OHEZ_BLE_FIXTURE=1` serves compiled-in BLE advertisements instead of
 real Bluetooth: an iBeacon, an Eddystone-UID, an Eddystone-TLM frame from the
@@ -195,6 +197,15 @@ than one that does nothing.
 `OHEZ_LIGHT=<0..4095>` gives the Home Assistant build (`build/linux_ha`) a
 light sensor with that reading, as on the Cheap Yellow Display. See
 [Messages and presence](notify-presence.md#light-sensor).
+
+`OHEZ_DS18B20=<temperature>[,<temperature>...]` puts up to four simulated
+DS18B20 sensors with these readings on a 1-Wire bus. The sensors answer the
+ROM search and the read commands bit by bit, like real ones. **Use DS18B20
+sensors** must be on in the settings; the data pin can be any number.
+
+```bash
+OHEZ_DS18B20=21.5,-3.25 ./build/linux/oh-ez-touch.elf
+```
 
 `OHEZ_OUTPUTS=1` gives the simulator three relays and a three-channel mood
 light. They exist only as log lines. This is enough to exercise the MQTT

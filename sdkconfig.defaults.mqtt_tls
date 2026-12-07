@@ -1,0 +1,36 @@
+# MQTT over TLS. Layered last, after the board's defaults file and the
+# connector's, for a device:
+#   -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32;sdkconfig.defaults.arduitouch;sdkconfig.defaults.mqtt_tls"
+# and for the simulator:
+#   -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.linux;sdkconfig.defaults.mqtt_tls"
+# Last, because it takes back two values the files before it set.
+#
+# Not in every build. The flash is not the reason -- 7.3 KB on an ArduiTouch,
+# since the WiFi driver has most of mbedTLS linked already -- the heap is: a
+# handshake needs some tens of kilobytes that a panel with every feature on
+# does not have to spare, and nobody has measured it on one yet. See
+# doc/mqtt.md.
+CONFIG_MQTT_TRANSPORT_SSL=y
+
+# The handshake runs on the MQTT task, and mbedTLS's public-key arithmetic is
+# what the stack is for: this is esp-mqtt's own default, which
+# sdkconfig.defaults.esp32 cuts to 3584 for a client that only ever spoke TCP.
+CONFIG_MQTT_USE_CUSTOM_CONFIG=y
+CONFIG_MQTT_TASK_STACK_SIZE=6144
+
+# "Verify the broker's certificate" can be switched off in the settings, and
+# esp-tls refuses a connection without any verification unless it was built to
+# allow one. This changes what esp-tls does when it is given no certificate;
+# the client in main/mqtt/ gives it one whenever verifying is on.
+CONFIG_ESP_TLS_INSECURE=y
+CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
+
+# Heap. Without these mbedTLS holds a 16 KB receive and a 4 KB send buffer
+# for as long as the connection is up. With them a buffer exists while a
+# record is in it and is as large as that record, and the broker's
+# certificate chain is freed once the handshake is through. The device only:
+# the linux target does not have the option, and Kconfig says so in a warning
+# when the simulator is configured.
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y

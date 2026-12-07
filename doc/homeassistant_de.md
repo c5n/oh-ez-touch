@@ -233,13 +233,18 @@ mit dem Zugriffstoken als Bearer-Token:
 | `camera` | `GET /api/camera_proxy/<entity>?width=<w>&height=<h>` |
 | `image` | `GET /api/image_proxy/<entity>` |
 
-Das Panel decodiert das JPEG, während es ankommt, und verkleinert es auf
+Das Panel decodiert das Bild, während es ankommt, und verkleinert es auf
 höchstens die halbe Bildschirmgröße (im Querformat etwa 160x92), genauso wie
 in einem openHAB-Build. Ist der größte freie Heap-Block dafür zu klein,
 fragt das Panel ein kleineres Bild an: auf dem ArduiTouch mit BLE und MQTT
-ist die Box 120x69 oder 90x51. Nur Baseline-JPEG wird unterstützt. Ein progressives
-JPEG oder ein PNG zeigt „No picture“, und die serielle Konsole nennt den
-Grund.
+ist die Box 120x69 oder 90x51. Das Bild füllt eine Seite dieser Box: Ein
+Bild mit 150x103 wird in der kleinsten Box mit 74x51 angezeigt. Ein
+Baseline-JPEG wird am besten angezeigt. Für ein progressives JPEG und ein PNG
+gelten die Einschränkungen, die
+[Image](sitemap_de.md#bild-eine-türklingel-oder-eine-kamera) beschreibt: ein
+progressives JPEG höchstens mit einem Achtel seiner Größe, ein PNG nur, wenn
+bis zu 32 KB Heap frei sind. Kann ein Bild nicht angezeigt werden, zeigt die
+Kachel „No picture“, und die serielle Konsole nennt den Grund.
 
 - **Kamera**: `width` und `height` lassen Home Assistant das JPEG der Kamera
   vor dem Senden verkleinern. Home Assistant verwendet seine Skalierungsfaktoren
@@ -250,7 +255,7 @@ Grund.
   das kleiner als 8/7 der angefragten Größe ist, wird nicht verkleinert und
   kommt so an, wie die Kamera es sendet. Eine PNG-Kamera wird nie verkleinert.
 - **Image-Entität**: Home Assistant sendet das Bild so, wie es gespeichert
-  ist. Es muss ein Baseline-JPEG sein.
+  ist. Ein Baseline-JPEG ist die beste Wahl.
 
 Ein geöffnetes Kamerabild wird alle 10 Sekunden erneut abgerufen, wie es die
 Bildkarten von Home Assistant selbst tun. Der Zustand einer Image-Entität ist
@@ -318,9 +323,10 @@ das Platzhalter-Icon.
 - Nur unverschlüsseltes HTTP und WebSocket, kein TLS.
 - Sechs Kacheln pro Seite, drei Uhr-Elemente. Karten nach der sechsten Kachel
   werden nicht angezeigt.
-- Bilder: nur Baseline-JPEG, höchstens die halbe Bildschirmgröße, kein PNG
-  und kein progressives JPEG (das Bild einer Kamera verkleinert Home
-  Assistant, es kommt als Baseline-JPEG an). Kein Live-Stream.
+- Bilder: höchstens die halbe Bildschirmgröße. Ein progressives JPEG wird
+  höchstens mit einem Achtel seiner Größe angezeigt, ein PNG braucht bis zu
+  32 KB freien Heap, ein Interlaced-PNG wird nicht angezeigt. Kein
+  Live-Stream.
 - Sichtbarkeitsbedingungen: höchstens 24 Bedingungsknoten, 384 Byte für
   Entitäts-IDs und Werte, 16 verfolgte Karten und 6 Entitäten pro Seite,
   `and`, `or`, `not` höchstens 4 Ebenen tief verschachtelt. Eine Bedingung
@@ -393,6 +399,18 @@ Dashboard `ohez-door` des Bench, jedes Bild geöffnet durch ein Klingeln von
 | Image-Entität, Baseline-JPEG 1920x1080 (39 KB) | wie gespeichert | 67x38 | 1,5 s |
 | Image-Entität, Baseline-JPEG 4000x3000 (1,6 MB) | wie gespeichert | 91x69 | 20 s |
 | PNG-Kamera, progressive Image-Entität | | „No picture“ | |
+
+Die Größen sind die ganzzahliger Faktoren, mit denen diese Messung noch
+arbeitete: Das Bild mit 150x103 kam in einer Box von 90x51 mit 50x35 heraus,
+um den Faktor drei. Inzwischen verkleinert sich ein Bild um einen beliebigen
+Faktor, und dieselbe Box ergibt 74x51 (berechnet, nicht auf dem Panel
+gemessen). Auch ein PNG und ein progressives JPEG werden inzwischen
+dekodiert. Beides ist auf dem Panel nicht gemessen.
+
+Diese Tabelle stammt von der Firmware, die ein Bild nur um ganzzahlige
+Faktoren verkleinerte und nur Baseline-JPEG las. Die Größen unter „Angezeigt
+mit“ sind jetzt größer, und die letzte Zeile gilt nicht mehr. Beides wurde
+noch nicht auf einem Panel gemessen.
 
 | Messung | Wert |
 | --- | --- |

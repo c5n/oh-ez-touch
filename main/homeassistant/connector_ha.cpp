@@ -1542,18 +1542,6 @@ static size_t http_image_read(void *ctx, uint8_t *buf, size_t len)
     return done;
 }
 
-static const char *image_decode_name(enum image_decode_e rc)
-{
-    switch (rc)
-    {
-    case IMAGE_DECODE_OK:          return "ok";
-    case IMAGE_DECODE_UNSUPPORTED: return "not a baseline JPEG";
-    case IMAGE_DECODE_NO_MEMORY:   return "out of memory";
-    case IMAGE_DECODE_BROKEN:
-    default:                       return "not a JPEG, or cut short";
-    }
-}
-
 /* A camera's or an image entity's picture: GET it with the access token,
  * and decode it while it arrives. The WebSocket waits meanwhile; what Home
  * Assistant sends on it stays in the socket until the picture is done. */
@@ -1601,29 +1589,32 @@ static void perform_image(const struct ha_request_s *req)
         return;
     }
 
-    /* Kept for the log: the close blanks the head. A PNG says what it is in
-     * its type; the decoder would only call it broken. */
+    /* Kept for the log: the close blanks the head. A type the decoder has
+     * never heard of says what it is here; the decoder would only call it
+     * broken. */
     char type[sizeof(http.head.content_type)];
 
     strlcpy(type, http.head.content_type[0] ? http.head.content_type : "no type", sizeof(type));
 
     struct image_decode_s img;
-    enum image_decode_e   rc = image_decode_jpeg(http_image_read, NULL, max_w, max_h, &img);
+    enum image_decode_e   rc = image_decode(http_image_read, NULL, max_w, max_h, &img);
 
     ha_http_close(&http);
 
     if (rc != IMAGE_DECODE_OK)
     {
-        ESP_LOGW(TAG, "GET %s: %s (%s)", path, image_decode_name(rc), type);
+        ESP_LOGW(TAG, "GET %s: %s: %s (%s)", path, image_format_name(img.format),
+                 image_decode_name(rc), type);
         post_result(&res);
         return;
     }
 
     /* The stack's low-water mark as at a page load: the request and the
      * decode are the task's second deepest path. */
-    ESP_LOGI(TAG, "picture of %s: %ux%u shown at %ux%u, stack low water %u", req->ref,
-             (unsigned)img.source_width, (unsigned)img.source_height, (unsigned)img.width,
-             (unsigned)img.height, (unsigned)uxTaskGetStackHighWaterMark(NULL));
+    ESP_LOGI(TAG, "picture of %s: %s %ux%u shown at %ux%u, stack low water %u", req->ref,
+             image_format_name(img.format), (unsigned)img.source_width,
+             (unsigned)img.source_height, (unsigned)img.width, (unsigned)img.height,
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
 
     res.ok          = true;
     res.payload     = (char *)img.pixels;

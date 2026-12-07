@@ -175,6 +175,42 @@ Home Assistant 2026.11.1 in the simulator and on an ArduiTouch 2.4" panel
 The other `_ha` targets have not run on a panel yet; it builds them only
 when `-t` names them.
 
+### Builds with MQTT over TLS
+
+A standard build has no TLS transport for MQTT. To get one, add
+`sdkconfig.defaults.mqtt_tls` as the last defaults file. It has to be the
+last one, because it changes two values that the files before it set. Use a
+build directory of its own:
+
+```bash
+idf.py -B build/arduitouch_tls -DSDKCONFIG=build/arduitouch_tls/sdkconfig \
+       -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32;sdkconfig.defaults.arduitouch;sdkconfig.defaults.mqtt_tls" \
+       set-target esp32
+idf.py -B build/arduitouch_tls build
+```
+
+For a Home Assistant build, put `sdkconfig.defaults.homeassistant` in front
+of `sdkconfig.defaults.mqtt_tls`. For the simulator, use
+`sdkconfig.defaults.linux` instead of the two board files.
+
+The file does three things:
+
+- It switches on esp-mqtt's TLS transport (`CONFIG_MQTT_TRANSPORT_SSL`).
+  This adds the two TLS settings and `/api/mqtt_ca`. See [TLS](mqtt.md#tls).
+- It raises the MQTT task's stack from 3584 to 6144 bytes, because the TLS
+  handshake runs on that task.
+- It makes mbedTLS allocate its record buffers only while a record is in
+  them (`CONFIG_MBEDTLS_DYNAMIC_BUFFER`). Without this, a TLS connection
+  holds 20 KB of heap for as long as it is up.
+
+The ArduiTouch image grows by 7.3 KB, from 1847440 to 1854784 bytes. Most
+of mbedTLS is in a standard build already, because the WiFi driver needs it.
+
+The target name does not change. `tools/build_release.py` does not build
+this variant. The build has been tested in the simulator only: neither the
+heap during a handshake nor the stack of the MQTT task has been measured on
+a panel.
+
 ## Flash
 
 One command uploads the bootloader, the partition table, the firmware and the
