@@ -157,6 +157,8 @@
 - [ ] sensors: The DS18B20 code has run against simulated sensors only. The
       bit timing in `main/port/esp32/port_onewire.c` has not been on a pin:
       check it with a sensor and a logic analyser, with WiFi and BLE on.
+      An ArduiTouch 2.4" with nothing on the pin reports no sensor and
+      runs on.
 - [x] peripherals: Drive the Lanbon L8's three relays and three mood LEDs
       over MQTT. See [Relays and LEDs](mqtt.md#relays-and-leds).
 - [ ] peripherals: The relays and the LEDs have not been run on hardware. The
@@ -172,8 +174,13 @@
 - [x] mqtt: Support TLS, in a build with `sdkconfig.defaults.mqtt_tls`. The
       broker's certificate is checked against a CA certificate stored on the
       panel. See [TLS](mqtt.md#tls).
-- [ ] mqtt: TLS has run in the simulator only. Measure the heap during a
-      handshake and the MQTT task's stack on a panel.
+- [ ] mqtt: TLS has run on an ArduiTouch 2.4" (Home Assistant build with
+      `sdkconfig.defaults.mqtt_tls`, BLE on) against a test broker: no
+      stored certificate is refused, a wrong one fails the handshake, the
+      right one connects. The lowest free heap of a boot with a handshake was
+      16 KB. It was 5.3 KB once, while failing handshakes repeated every
+      15 s and a certificate was uploaded. Not measured: the MQTT task's
+      stack, and where that low point comes from.
 - [x] mqtt: Home Assistant style discovery, so the topics do not have to be
       wired up by hand. See
       [Home Assistant discovery](mqtt.md#home-assistant-discovery).
@@ -184,7 +191,9 @@
       [Bluetooth LE beacons](ble.md).
 - [x] ble: Show the beacons in range on the panel: the `Beacons` page of
       the Systeminfo screen. See [On the panel](ble.md#on-the-panel). Seen
-      in the simulator with the fixture advertisements only.
+      in the simulator with the fixture advertisements only. The page has
+      been opened on an ArduiTouch 2.4" with an iBeacon in range, but
+      nobody has read it there.
 - [ ] ble: The BLE scan runs on an ArduiTouch (active scan, every 30 s), but
       no tag was in range: `ble/count` stayed 0. The parsers are checked
       against the format specifications, not against a real tag.
