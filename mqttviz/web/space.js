@@ -40,7 +40,7 @@ let houseLevels = [];        // [{id, name, elevation, height, group, ...}]
 let levelFilter = null;      // a level id, or null for the whole house
 let placeTargets = [];       // the meshes a drag may snap onto
 let bounds = { min: [-3, -3], max: [3, 3] };
-let houseFloor = 0, houseTop = 2.5;   // the house's height, in metres
+let houseFloor = 0, houseTop = 0;   // the house's height, in metres
 let camAdopted = false;
 let houseLoaded = false;     // the camera frames the house, once it is in
 let lastTime = performance.now();
@@ -408,10 +408,10 @@ function buildHouse() {
  * under that storey's aliases, so what was placed on it stays put. */
 function findLevel(id) {
   if (!id) return null;
-  return houseLevels.find((l) => l.id === id)
-         || houseLevels.find((l) => l.id.slice(0, id.length) === id)
-         || houseLevels.find((l) => (l.aliases || []).some(
-              (a) => a === id || a.slice(0, id.length) === id))
+  const named = (l) => [l.id, ...(l.aliases || [])];
+  return houseLevels.find((l) => named(l).includes(id))
+         || houseLevels.find((l) => named(l).some(
+              (n) => n.slice(0, id.length) === id))
          || null;
 }
 
