@@ -198,16 +198,16 @@ Die letzte Seite von **Settings > Info > Systeminfo**, `Beacons`, listet auf, wa
 
 ```
 Scan:      3 in range
-iBeacon:   -68 dBm 2.8 m  f7826da6 1000/42
-Eddy UID:  -78 dBm 6.3 m  000000000001
-Device:    -54 dBm  5c:31:7b:aa:bb:cc
+iBeacon    -67 dBm   2.5 m  f7826da6 1000/42
+Eddy UID   -79 dBm   7.1 m  000000000001
+Device     -55 dBm          5c:31:7b:aa:bb:cc
 ```
 
-Jede Zeile zeigt die Art, die mittlere Signalstärke des letzten Scan-Fensters, die Entfernung, sofern der Beacon kalibriert ist, und eine Bezeichnung. Die Bezeichnung ist der gesendete Name. Ein Beacon ohne Namen zeigt den Teil seiner Identität, der zwei Beacons unterscheidet: bei einem iBeacon die ersten acht Stellen der UUID mit Major und Minor, bei einem Eddystone-UID die Instanz, bei einem Eddystone-URL die URL. Ein normales Gerät ohne Namen zeigt seine Adresse.
+Die Spalten sind die Art, die mittlere Signalstärke des letzten Scan-Fensters, die Entfernung, sofern der Beacon kalibriert ist, und eine Bezeichnung. Die Bezeichnung ist der gesendete Name. Ein Beacon ohne Namen zeigt den Teil seiner Identität, der zwei Beacons unterscheidet: bei einem iBeacon die ersten acht Stellen der UUID mit Major und Minor, bei einem Eddystone-UID die Instanz, bei einem Eddystone-URL die URL. Ein normales Gerät ohne Namen zeigt seine Adresse.
 
-Die Seite hat Platz für fünf Sender. Beacons stehen vor normalen Geräten, ein stärkeres Signal vor einem schwächeren. Die erste Zeile nennt, wie viele insgesamt in Reichweite sind. Normale Geräte werden hier auch dann aufgeführt, wenn **Nicht-Beacon-Geräte veröffentlichen** ausgeschaltet ist. Diese Einstellung entscheidet nur, was an den Broker geht.
+Die Seite hat Platz für sieben Sender. Beacons stehen vor normalen Geräten, ein stärkeres Signal vor einem schwächeren. Die erste Zeile nennt, wie viele insgesamt in Reichweite sind. Normale Geräte werden hier auch dann aufgeführt, wenn **Nicht-Beacon-Geräte veröffentlichen** ausgeschaltet ist. Diese Einstellung entscheidet nur, was an den Broker geht.
 
-Die Seite zeigt den Stand zum Zeitpunkt des Öffnens. Verlassen Sie die Seite und öffnen Sie sie erneut, um neuere Werte zu sehen. Ein Sender erscheint, nachdem das erste Scan-Fenster, das ihn gehört hat, beendet ist. Das erste Fenster beginnt 15 Sekunden nach dem Start. Ist **Nach BLE-Beacons suchen** ausgeschaltet, zeigt die Seite `Scan: off`.
+Die Seite aktualisiert sich selbst. Sie prüft die Liste einmal pro Sekunde und zeichnet neu, wenn ein Sender hinzugekommen oder verschwunden ist oder sich ein Wert geändert hat. Die Werte ändern sich am Ende eines Scan-Fensters. Ein Sender erscheint, nachdem das erste Scan-Fenster, das ihn gehört hat, beendet ist. Das erste Fenster beginnt 15 Sekunden nach dem Start. Ist **Nach BLE-Beacons suchen** ausgeschaltet, zeigt die Seite `Scan: off`.
 
 ## Testen ohne Hardware
 

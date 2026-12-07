@@ -184,25 +184,26 @@ scanner hears:
 
 ```
 Scan:      3 in range
-iBeacon:   -68 dBm 2.8 m  f7826da6 1000/42
-Eddy UID:  -78 dBm 6.3 m  000000000001
-Device:    -54 dBm  5c:31:7b:aa:bb:cc
+iBeacon    -67 dBm   2.5 m  f7826da6 1000/42
+Eddy UID   -79 dBm   7.1 m  000000000001
+Device     -55 dBm          5c:31:7b:aa:bb:cc
 ```
 
-Each line shows the kind, the average signal of the last scan window, the
+The columns are the kind, the average signal of the last scan window, the
 distance if the beacon is calibrated, and a label. The label is the
 advertised name. A beacon without a name shows the part of its identity that
 tells two beacons apart: for an iBeacon the first eight digits of the UUID
 with major and minor, for an Eddystone-UID the instance, for an
 Eddystone-URL the URL. A plain device without a name shows its address.
 
-The page has room for five advertisers. Beacons come before plain devices,
+The page has room for seven advertisers. Beacons come before plain devices,
 and a stronger signal before a weaker one. The first line says how many are
 in range in total. Plain devices are listed here even when **Publish
 non-beacon devices** is off. That setting only decides what goes to the broker.
 
-The page shows the state at the moment it was opened. Leave the page and
-open it again to see newer values. An advertiser appears after the first
+The page updates itself. It checks the list once per second and redraws
+when an advertiser has come or gone or a value has changed. The values
+change at the end of a scan window. An advertiser appears after the first
 scan window that heard it has ended. The first window starts 15 seconds
 after startup. When **Scan for BLE beacons** is off, the page shows
 `Scan: off`.
